@@ -1,4 +1,5 @@
 import { isValidDayKey } from './dates';
+import { isPeaks } from './peaks';
 import { isMood, isRole, type Recording } from './model';
 
 /**
@@ -20,6 +21,7 @@ export interface RecordingJSON {
   place: { name: string | null; lat: number | null; lon: number | null } | null;
   removedAt: string | null;
   updatedAt: string;
+  peaks?: string | null;
 }
 
 export function toJSON(r: Recording): RecordingJSON {
@@ -38,6 +40,7 @@ export function toJSON(r: Recording): RecordingJSON {
     place: r.place,
     removedAt: r.removedAt == null ? null : new Date(r.removedAt).toISOString(),
     updatedAt: new Date(r.updatedAt).toISOString(),
+    peaks: r.peaks ?? null,
   };
 }
 
@@ -93,6 +96,7 @@ export function fromJSON(raw: unknown): Recording {
     mood: isMood(o.mood) ? o.mood : null,
     moodWord: ((o.moodWord as string | null | undefined) ?? null)?.slice(0, 40) ?? null,
     place,
+    peaks: isPeaks(o.peaks) ? o.peaks : null,
     removedAt: removedAt != null && Number.isFinite(removedAt) ? removedAt : null,
     updatedAt: Number.isFinite(updatedAt) ? updatedAt : createdAt,
   };

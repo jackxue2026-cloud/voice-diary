@@ -31,6 +31,8 @@ export interface Recording {
   mood: Mood | null;
   moodWord: string | null;
   place: Place | null;
+  /** Loudness outline for drawing the waveform (see core/peaks). Null for old recordings. */
+  peaks: string | null;
   removedAt: number | null;
   updatedAt: number;
 }

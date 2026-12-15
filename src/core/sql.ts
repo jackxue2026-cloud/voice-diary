@@ -40,6 +40,8 @@ export const MIGRATIONS: string[] = [
     value TEXT NOT NULL
   );
   `,
+  // v2: waveform outline per recording
+  `ALTER TABLE recordings ADD COLUMN peaks TEXT;`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

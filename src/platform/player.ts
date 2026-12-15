@@ -13,7 +13,7 @@ let active: { pause(): void } | null = null;
 export function useRecordingPlayer(rec: Recording | null) {
   const uris = useMemo(() => (rec ? rec.segments.map((s) => new File(diaryRoot(), s).uri) : []), [rec?.id, rec?.segments.join('|')]);
   const missing = useMemo(() => (rec ? rec.segments.some((s) => !new File(diaryRoot(), s).exists) : false), [uris]);
-  const player = useAudioPlayer(uris[0] ? { uri: uris[0] } : null, { updateInterval: 200 });
+  const player = useAudioPlayer(uris[0] ? { uri: uris[0] } : null, { updateInterval: 100 });
   const status = useAudioPlayerStatus(player);
   const [index, setIndex] = useState(0);
   const [rate, setRateState] = useState(1);
@@ -103,6 +103,7 @@ export function useRecordingPlayer(rec: Recording | null) {
     pause,
     toggle: () => (status.playing ? pause() : play()),
     seek,
+    skip: (deltaMs: number) => seek(Math.max(0, Math.min(Math.min(position, duration) + deltaMs, duration - 50))),
     cycleRate,
   };
 }

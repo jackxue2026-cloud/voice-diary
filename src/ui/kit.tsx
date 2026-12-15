@@ -23,7 +23,7 @@ import { radius, space, type, useTheme } from './theme';
 export function Screen({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const c = useTheme();
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={[{ flex: 1, backgroundColor: c.bg }, style]}>
+    <SafeAreaView edges={["top", "left", "right"]} style={[{ flex: 1, backgroundColor: c.bg }, style]}>
       {children}
     </SafeAreaView>
   );

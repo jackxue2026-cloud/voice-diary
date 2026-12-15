@@ -1,0 +1,472 @@
+import * as Haptics from 'expo-haptics';
+import { router, useFocusEffect } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Animated, AppState, Linking, Switch, TextInput, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { addDays, dayKeyAt, isLateNight, onThisDayCandidates, parseDayKey, yearsBetween } from '../../core/dates';
+import { writeSidecars } from '../../core/library';
+import type { Mood, Recording } from '../../core/model';
+import { useApp } from '../../platform/AppContext';
+import { capturePlace } from '../../platform/location';
+import { ensureMic, LOW_WARN_BYTES, useDiaryRecorder } from '../../platform/recorder';
+import { Paths } from 'expo-file-system';
+import { setImmersive } from '../../ui/chrome';
+import { CloseIcon, PauseIcon, MicIcon } from '../../ui/icons';
+import { Button, Sheet, Tap, TextButton, Toast, Txt } from '../../ui/kit';
+import { HOLD_BOX, HOLD_SIZE, HoldButton, LiveDot, LiveWave, Meta, MiniPlayer, MoodPicker, type HoldMode } from '../../ui/parts';
+import { DARK, radius, space, useTheme } from '../../ui/theme';
+
+/** Re-evaluate "today" when the app comes back or the clock crosses midnight. */
+function useToday() {
+  const [now, setNow] = useState(() => new Date());
+  useFocusEffect(useCallback(() => setNow(new Date()), []));
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 30_000);
+    const sub = AppState.addEventListener('change', (s: string) => s === 'active' && setNow(new Date()));
+    return () => {
+      clearInterval(id);
+      sub.remove();
+    };
+  }, []);
+  return now;
+}
+
+const TAB_BAR = 84;
+
+export default function Today() {
+  const c = useTheme();
+  const app = useApp();
+  const { t, fmt, repo, dataVersion, changed, notice, setNotice, fs } = app;
+  const now = useToday();
+  const today = dayKeyAt(now);
+  const lateNight = isLateNight(now);
+  const yesterday = addDays(today, -1);
+  const [asYesterday, setAsYesterday] = useState(false);
+  const rec = useDiaryRecorder(fs, repo, changed);
+  const [saved, setSaved] = useState<Recording | null>(null);
+  const [problem, setProblem] = useState<'denied' | 'nospace' | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [holding, setHolding] = useState(false);
+  const [locked, setLocked] = useState(false);
+  const [cancelArmed, setCancelArmed] = useState(false);
+  const [rerecord, setRerecord] = useState(false);
+  const starting = useRef<Promise<unknown> | null>(null);
+  const releasedEarly = useRef<null | 'save' | 'cancel'>(null);
+  const { height: H } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+
+  useEffect(() => {
+    if (!lateNight) setAsYesterday(false);
+  }, [lateNight]);
+
+  const targetDay = lateNight && asYesterday ? yesterday : today;
+  const todays = useMemo(() => repo.main(targetDay), [repo, targetDay, dataVersion]);
+  const memory = useMemo(() => {
+    const first = repo.stats().firstDay;
+    if (!first) return null;
+    return repo.mainsForDays(onThisDayCandidates(today, parseDayKey(first).year))[0] ?? null;
+  }, [repo, today, dataVersion]);
+
+  const active = holding || locked || rec.status !== 'idle';
+  useEffect(() => setImmersive(active), [active]);
+  useEffect(() => () => setImmersive(false), []);
+  const dark = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(dark, { toValue: active ? 1 : 0, duration: active ? 180 : 320, useNativeDriver: true }).start();
+  }, [active]);
+
+  const lowSpace = rec.status === 'idle' && Paths.availableDiskSpace < LOW_WARN_BYTES;
+
+  const finish = async () => {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    const r = await rec.finish();
+    setLocked(false);
+    setRerecord(false);
+    if (r === 'too-short') setToast(t('today.holdTooShort'));
+    else if (r) setSaved(r);
+  };
+
+  const onHoldStart = async () => {
+    if (starting.current) return;
+    setProblem(null);
+    setHolding(true);
+    releasedEarly.current = null;
+    const run = (async () => {
+      const mic = await ensureMic();
+      if (mic !== 'granted') {
+        setHolding(false);
+        if (mic === 'denied') setProblem('denied');
+        else setToast(t('today.holdAgain'));
+        return;
+      }
+      const r = await rec.start(lateNight && asYesterday);
+      if (r !== 'ok') {
+        setHolding(false);
+        if (r === 'denied') setProblem('denied');
+        else if (r === 'nospace') setProblem('nospace');
+        else setToast(t('common.tryAgain'));
+        return;
+      }
+      // Let go while we were still starting?
+      if (releasedEarly.current === 'cancel') await rec.cancel();
+      else if (releasedEarly.current === 'save') await finish();
+    })();
+    starting.current = run;
+    await run;
+    starting.current = null;
+  };
+
+  const onHoldEnd = async (cancelled: boolean) => {
+    setHolding(false);
+    setCancelArmed(false);
+    if (starting.current) {
+      releasedEarly.current = cancelled ? 'cancel' : 'save';
+      return;
+    }
+    if (rec.status === 'idle') return;
+    if (cancelled) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
+      await rec.cancel();
+    } else await finish();
+  };
+
+  const onLock = () => {
+    setLocked(true);
+    setHolding(false);
+  };
+
+  const cancelLocked = () => {
+    Alert.alert(t('today.cancelConfirmTitle'), t('today.cancelConfirmBody'), [
+      { text: t('today.keepRecording'), style: 'cancel' },
+      {
+        text: t('today.cancelConfirmOk'),
+        style: 'destructive',
+        onPress: async () => {
+          await rec.cancel();
+          setLocked(false);
+        },
+      },
+    ]);
+  };
+
+  const askRerecord = () => {
+    Alert.alert(t('today.recordAgainTitle'), t('today.recordAgainBody'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('today.recordAgainOk'), onPress: () => setRerecord(true) },
+    ]);
+  };
+
+  const mode: HoldMode = locked ? (rec.status === 'paused' ? 'paused' : 'locked') : holding || rec.status === 'recording' || rec.status === 'starting' ? 'holding' : 'idle';
+  const showButton = active || !todays || rerecord;
+
+  // The button never moves while your finger is on it, so it sits at the same spot in every state.
+  const usable = H - insets.top;
+  const cy = insets.top + Math.round(usable * 0.56);
+  const captionTop = cy + HOLD_SIZE / 2 + 36;
+  const tabTop = H - TAB_BAR;
+  const cardRoom = tabTop - (captionTop + 64) - 16;
+  const fg = active ? DARK.ink : c.ink;
+  const sub = active ? DARK.sub : c.sub;
+
+  return (
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+      <StatusBar style={active ? 'light' : 'auto'} />
+      <Animated.View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: H, backgroundColor: DARK.bg, opacity: dark }} />
+
+      {/* header */}
+      <View style={{ paddingTop: insets.top + 18, paddingHorizontal: space.xl }}>
+        {active ? (
+          <View style={{ alignItems: 'center' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <LiveDot active={rec.status === 'recording'} />
+              <Txt v="label" color={rec.status === 'paused' ? DARK.sub : '#FF6B62'}>
+                {rec.status === 'paused' ? t('today.paused') : t('today.recording')}
+              </Txt>
+            </View>
+            <Txt v="timer" color={DARK.ink} style={{ fontSize: 64, marginTop: 2 }} accessibilityLiveRegion="polite">
+              {fmt.duration(rec.elapsedMs)}
+            </Txt>
+            <LiveWave level={rec.level} active={rec.status === 'recording'} height={Math.min(96, Math.max(48, cy - HOLD_BOX / 2 - 70 - (insets.top + 130)))} />
+            {(rec.interrupted || rec.stoppedForSpace) && (
+              <Txt v="caption" color="#FF6B62" style={{ textAlign: 'center', marginTop: 6 }}>
+                {rec.stoppedForSpace ? t('today.noSpaceDuring') : t('today.interrupted')}
+              </Txt>
+            )}
+          </View>
+        ) : (
+          <>
+            <Txt v="label" color={c.sub}>
+              {fmt.monthDay(targetDay)} · {fmt.weekday(targetDay)}
+            </Txt>
+            <Txt v="large" style={{ marginTop: 6 }}>
+              {todays && !rerecord ? t('today.headlineDone') : t('today.headlineEmpty')}
+            </Txt>
+          </>
+        )}
+      </View>
+
+      {/* today's recording, once there is one */}
+      {!active && todays && (
+        <View style={{ marginHorizontal: space.lg, marginTop: space.xl, backgroundColor: c.surface, borderRadius: radius.lg, padding: 16, paddingLeft: 18 }}>
+          <MiniPlayer
+            rec={todays}
+            header={
+              <Txt v="small" color={c.sub} style={{ fontWeight: '600' }}>
+                {t('today.yourVoiceToday')} · {fmt.time(todays.createdAt, todays.utcOffset)}
+              </Txt>
+            }
+            footer={
+              <Tap onPress={() => setSaved(todays)}>
+                {todays.mood || todays.place ? <Meta rec={todays} /> : <Txt v="small" color={c.sub}>{t('save.howWasToday')} ›</Txt>}
+              </Tap>
+            }
+          />
+        </View>
+      )}
+
+      {/* the button */}
+      {showButton && (
+        <View style={{ position: 'absolute', left: 0, right: 0, top: cy - HOLD_BOX / 2, alignItems: 'center' }} pointerEvents="box-none">
+          <HoldButton
+            mode={mode}
+            level={rec.level}
+            label={t('today.holdToTalk')}
+            lockLabel={t('today.slideToLock')}
+            onHoldStart={onHoldStart}
+            onHoldEnd={onHoldEnd}
+            onLock={onLock}
+            onTap={finish}
+            onCancelArmed={setCancelArmed}
+          />
+        </View>
+      )}
+
+      {/* captions under the button */}
+      <View style={{ position: 'absolute', left: space.xl, right: space.xl, top: showButton ? captionTop : cy - 40, alignItems: 'center' }} pointerEvents="box-none">
+        {!showButton ? (
+          <Tap onPress={askRerecord} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 12, paddingHorizontal: 20, borderRadius: radius.pill, borderWidth: 1, borderColor: c.line }}>
+            <MicIcon color={c.ink} size={18} strokeWidth={2} />
+            <Txt v="label">{t('today.recordAgain')}</Txt>
+          </Tap>
+        ) : mode === 'idle' ? (
+          <>
+            <Txt v="heading">{t('today.holdToTalk')}</Txt>
+            <Txt v="caption" color={c.sub} style={{ marginTop: 6 }}>
+              {t('today.holdHint')}
+            </Txt>
+          </>
+        ) : mode === 'holding' ? null : (
+          <>
+            <Txt v="caption" color={DARK.sub}>{t('today.lockedHint')}</Txt>
+            <View style={{ flexDirection: 'row', gap: 56, marginTop: space.lg }}>
+              <RoundButton label={t('today.cancel')} onPress={cancelLocked}>
+                <CloseIcon color={DARK.ink} />
+              </RoundButton>
+              <RoundButton label={rec.status === 'paused' ? t('today.resume') : t('today.pause')} onPress={rec.status === 'paused' ? rec.resume : rec.pause}>
+                {rec.status === 'paused' ? <MicIcon color={DARK.ink} size={20} strokeWidth={2} filled /> : <PauseIcon color={DARK.ink} size={18} />}
+              </RoundButton>
+            </View>
+          </>
+        )}
+
+        {!active && lateNight && (!todays || asYesterday) && (
+          <Tap
+            onPress={() => setAsYesterday((v) => !v)}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: asYesterday }}
+            style={{ marginTop: space.lg, paddingVertical: 6, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: asYesterday ? c.ink : c.surface }}
+          >
+            <Txt v="caption" color={asYesterday ? c.bg : c.sub}>
+              {t('today.lateNight')} · {t('today.countAsYesterday', { date: fmt.monthDay(yesterday) })}
+            </Txt>
+          </Tap>
+        )}
+        {problem && (
+          <View style={{ marginTop: space.md, alignItems: 'center' }}>
+            <Txt v="caption" color={c.danger} style={{ textAlign: 'center' }}>
+              {problem === 'denied' ? t('permission.micDenied') : t('today.noSpace')}
+            </Txt>
+            {problem === 'denied' && <TextButton label={t('settings.openSettings')} onPress={() => Linking.openSettings()} color={c.ink} bold />}
+          </View>
+        )}
+        {lowSpace && !problem && (
+          <Txt v="caption" color={c.danger} style={{ marginTop: space.md, textAlign: 'center' }}>
+            {t('today.lowSpace')}
+          </Txt>
+        )}
+      </View>
+
+      {/* while holding: what letting go will do */}
+      {mode === 'holding' && (
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 26, alignItems: 'center' }}>
+          <Txt v="label" color={cancelArmed ? '#FF6B62' : '#C6C7CD'}>
+            {cancelArmed ? t('today.releaseToCancel') : `${t('today.releaseToSave')}   ·   `}
+            {!cancelArmed && <Txt v="label" color={DARK.sub}>{t('today.slideToCancel')}</Txt>}
+          </Txt>
+        </View>
+      )}
+
+      {/* a year ago today */}
+      {!active && memory && !problem && cardRoom >= 96 && (
+        <Tap onPress={() => router.push(`/day/${memory.day}`)} style={{ position: 'absolute', left: space.lg, right: space.lg, bottom: 16, backgroundColor: c.surface, borderRadius: radius.lg, padding: 16, paddingLeft: 18 }}>
+          <MiniPlayer
+            rec={memory}
+            header={
+              <Txt v="small" color={c.sub} style={{ fontWeight: '600' }} numberOfLines={1}>
+                {t('today.onThisDay', { count: Math.max(1, yearsBetween(memory.day, today)) })} · {fmt.dayShort(memory.day)}
+              </Txt>
+            }
+            footer={
+              <Txt v="small" color={c.sub} numberOfLines={1}>
+                {[fmt.duration(memory.durationMs), memory.mood ? t(`mood.${memory.mood}`) : null, memory.place?.name].filter(Boolean).join(' · ')}
+              </Txt>
+            }
+          />
+        </Tap>
+      )}
+
+      <SaveSheet rec={saved} onClose={() => setSaved(null)} />
+      <Toast text={toast ?? notice} onDone={() => (toast ? setToast(null) : setNotice(null))} />
+    </View>
+  );
+}
+
+function RoundButton({ label, onPress, children }: { label: string; onPress(): void; children: React.ReactNode }) {
+  return (
+    <Tap onPress={onPress} haptic accessibilityRole="button" accessibilityLabel={label} style={{ alignItems: 'center' }}>
+      <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: 'rgba(255,255,255,0.1)', alignItems: 'center', justifyContent: 'center' }}>{children}</View>
+      <Txt v="small" color={DARK.sub} style={{ marginTop: 6 }}>
+        {label}
+      </Txt>
+    </Tap>
+  );
+}
+
+/** After saving: optional mood, word and place. Everything is already saved; this only adds detail. */
+function SaveSheet({ rec, onClose }: { rec: Recording | null; onClose(): void }) {
+  const c = useTheme();
+  const { t, repo, fs, changed } = useApp();
+  const [mood, setMood] = useState<Mood | null>(null);
+  const [word, setWord] = useState('');
+  const [placeOn, setPlaceOn] = useState(false);
+  const [placeState, setPlaceState] = useState<'idle' | 'locating' | 'done' | 'denied' | 'unavailable'>('idle');
+  const [placeName, setPlaceName] = useState<string | null>(null);
+  const isNew = rec ? Date.now() - rec.updatedAt < 60_000 : false;
+
+  useEffect(() => {
+    if (!rec) return;
+    setMood(rec.mood);
+    setWord(rec.moodWord ?? '');
+    setPlaceName(rec.place?.name ?? null);
+    const def = repo.getSetting('locationDefault') === 'on';
+    const on = !!rec.place || (isNew && def);
+    setPlaceOn(on);
+    setPlaceState(rec.place ? 'done' : 'idle');
+    if (on && !rec.place) locate(rec);
+  }, [rec?.id]);
+
+  const persist = async (changedRecs: Recording[]) => {
+    await writeSidecars(fs, changedRecs);
+    changed();
+  };
+
+  const locate = async (r: Recording) => {
+    setPlaceState('locating');
+    const res = await capturePlace();
+    if (res.ok) {
+      await persist(repo.setPlace(r.id, res.place));
+      setPlaceName(res.place.name);
+      setPlaceState('done');
+    } else {
+      setPlaceState(res.reason);
+      setPlaceOn(false);
+    }
+  };
+
+  if (!rec) return null;
+
+  const togglePlace = async (v: boolean) => {
+    setPlaceOn(v);
+    if (v) locate(rec);
+    else {
+      await persist(repo.setPlace(rec.id, null));
+      setPlaceName(null);
+      setPlaceState('idle');
+    }
+  };
+
+  const close = async () => {
+    const w = word.trim();
+    if (w !== (rec.moodWord ?? '')) await persist(repo.setMood(rec.id, mood, w));
+    onClose();
+  };
+
+  const discard = () => {
+    Alert.alert(t('save.discardTitle'), t('save.discardBody'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('save.discard'),
+        style: 'destructive',
+        onPress: async () => {
+          await persist(repo.discardTake(rec.id));
+          onClose();
+        },
+      },
+    ]);
+  };
+
+  const placeText =
+    placeState === 'locating'
+      ? t('save.placeLocating')
+      : placeState === 'denied'
+        ? t('save.placeDenied')
+        : placeState === 'unavailable'
+          ? t('save.placeUnknown')
+          : placeName ?? (placeOn && rec.place ? `${rec.place.lat?.toFixed(2)}, ${rec.place.lon?.toFixed(2)}` : t('settings.locationHint'));
+
+  return (
+    <Sheet visible={!!rec} onClose={close}>
+      {isNew && (
+        <Txt v="caption" color={c.sub} style={{ marginBottom: space.md }}>
+          ✓ {t('save.saved')}
+        </Txt>
+      )}
+      <MiniPlayer rec={rec} />
+      <Txt v="heading" style={{ marginTop: space.xl, marginBottom: space.md }}>
+        {t('save.howWasToday')}
+      </Txt>
+      <MoodPicker
+        value={mood}
+        onChange={async (m) => {
+          setMood(m);
+          await persist(repo.setMood(rec.id, m));
+        }}
+      />
+      <TextInput
+        value={word}
+        onChangeText={setWord}
+        placeholder={t('save.oneWord')}
+        placeholderTextColor={c.faint}
+        maxLength={40}
+        returnKeyType="done"
+        style={{ marginTop: space.lg, fontSize: 16, color: c.ink, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: c.line }}
+      />
+      <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: space.lg }}>
+        <View style={{ flex: 1 }}>
+          <Txt v="body">{t('save.addPlace')}</Txt>
+          <Txt v="caption" color={placeState === 'denied' || placeState === 'unavailable' ? c.danger : c.sub} numberOfLines={1}>
+            {placeText}
+          </Txt>
+        </View>
+        <Switch value={placeOn} onValueChange={togglePlace} />
+      </View>
+      {placeState === 'denied' && <TextButton label={t('settings.openSettings')} onPress={() => Linking.openSettings()} />}
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: space.xl }}>
+        {isNew ? <TextButton label={t('save.discard')} onPress={discard} color={c.danger} /> : <View />}
+        <Button label={t('save.finish')} onPress={close} />
+      </View>
+    </Sheet>
+  );
+}
+

@@ -13,6 +13,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { recordingDay, utcOffsetMinutes } from '../core/dates';
 import { segmentPath, writeSidecars, type DiaryFS } from '../core/library';
+import { encodePeaks } from '../core/peaks';
 import type { Recording } from '../core/model';
 import type { Repo } from '../core/repo';
 import { diaryRoot, ensureDir, inflightDir, recorderDir, unrecoverableDir } from './expoFS';
@@ -87,7 +88,7 @@ function rawFile(name: string) {
 }
 
 /** Move closed segments into the diary and save the recording as the day's main one. */
-async function commit(s: Inflight, fs: DiaryFS, repo: Repo, place: Recording['place'] = null): Promise<Recording | null> {
+async function commit(s: Inflight, fs: DiaryFS, repo: Repo, place: Recording['place'] = null, peaks: string | null = null): Promise<Recording | null> {
   const usable = s.segments.filter((g) => rawFile(g.name).exists && (rawFile(g.name).size ?? 0) > 0);
   if (!usable.length) return null;
   const segments: string[] = [];
@@ -113,6 +114,7 @@ async function commit(s: Inflight, fs: DiaryFS, repo: Repo, place: Recording['pl
     mood: null,
     moodWord: null,
     place,
+    peaks,
   });
   await writeSidecars(fs, changed);
   clearInflight(s.id);
@@ -191,6 +193,7 @@ export function useDiaryRecorder(fs: DiaryFS, repo: Repo, onChanged: () => void)
   const closedMs = useRef(0); // duration of closed segments
   const statusRef = useRef<RecorderStatus>('idle');
   const busy = useRef(false);
+  const levels = useRef<number[]>([]);
 
   const set = (s: RecorderStatus) => {
     statusRef.current = s;
@@ -248,6 +251,7 @@ export function useDiaryRecorder(fs: DiaryFS, repo: Repo, onChanged: () => void)
         ensureDir(recorderDir());
         const now = new Date();
         const tz = deviceTimeZone();
+        levels.current = [];
         session.current = {
           id: newId(),
           day: recordingDay(now, undefined, countAsYesterday),
@@ -325,7 +329,7 @@ export function useDiaryRecorder(fs: DiaryFS, repo: Repo, onChanged: () => void)
         discardFiles(s);
         return 'too-short';
       }
-      const saved = await commit(s, fs, repo);
+      const saved = await commit(s, fs, repo, null, encodePeaks(levels.current));
       onChanged();
       return saved;
     } finally {
@@ -373,7 +377,9 @@ export function useDiaryRecorder(fs: DiaryFS, repo: Repo, onChanged: () => void)
       setElapsedMs(closedMs.current + cur);
       // metering is dBFS (-160..0). Speech sits around -45..-10; map that range to 0..1.
       const db = typeof st.metering === 'number' ? st.metering : -160;
-      setLevel(Math.max(0, Math.min(1, (db + 52) / 44)));
+      const lv = Math.max(0, Math.min(1, (db + 52) / 44));
+      setLevel(lv);
+      if (st.isRecording) levels.current.push(lv);
 
       if (!st.isRecording) {
         // The system stopped us (phone call, Siri, another app took the mic, media services reset).
@@ -401,7 +407,7 @@ export function useDiaryRecorder(fs: DiaryFS, repo: Repo, onChanged: () => void)
           busy.current = false;
         }
       }
-      if (++tick % 20 === 0 && Paths.availableDiskSpace < STOP_BYTES) {
+      if (++tick % 40 === 0 && Paths.availableDiskSpace < STOP_BYTES) {
         busy.current = true;
         try {
           await closeSegment();
@@ -411,7 +417,7 @@ export function useDiaryRecorder(fs: DiaryFS, repo: Repo, onChanged: () => void)
           busy.current = false;
         }
       }
-    }, 200);
+    }, 100);
     return () => clearInterval(id);
   }, [status, recorder, closeSegment, openSegment]);
 
@@ -430,6 +436,18 @@ export function useDiaryRecorder(fs: DiaryFS, repo: Repo, onChanged: () => void)
 
 export function micPermissionStatus() {
   return getRecordingPermissionsAsync();
+}
+
+/**
+ * Make sure the mic is allowed before a press-and-hold starts. If the system has to ask,
+ * the prompt interrupts the hold, so the caller should ask the person to press again.
+ */
+export async function ensureMic(): Promise<'granted' | 'asked' | 'denied'> {
+  const now = await getRecordingPermissionsAsync();
+  if (now.granted) return 'granted';
+  if (!now.canAskAgain) return 'denied';
+  const after = await requestRecordingPermissionsAsync();
+  return after.granted ? 'asked' : 'denied';
 }
 
 export { AudioModule };

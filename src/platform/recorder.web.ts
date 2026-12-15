@@ -5,6 +5,9 @@ import { dayKeyAt } from '../core/dates';
 import type { Recording } from '../core/model';
 import type { Repo } from '../core/repo';
 export const LOW_WARN_BYTES = 0;
+export async function ensureMic() {
+  return 'granted' as const;
+}
 export async function recoverInflight() {
   return 0;
 }
@@ -31,7 +34,7 @@ export function useDiaryRecorder(_fs: DiaryFS, repo: Repo, onChanged: () => void
     interrupted: false,
     stoppedForSpace: false,
     start: async () => {
-      t0.current = Date.now() - 83000;
+      t0.current = Date.now() - 12000;
       setStatus('recording');
       return 'ok' as const;
     },

@@ -4,7 +4,7 @@ import { deleteFiles, writeSidecars } from '../core/library';
 import { RETENTION_MS, type Recording } from '../core/model';
 import { useApp } from '../platform/AppContext';
 import { Screen, TextButton, TopBar, Txt } from '../ui/kit';
-import { Player, RecRow } from '../ui/parts';
+import { MiniPlayer, RecRow } from '../ui/parts';
 import { space, useTheme } from '../ui/theme';
 
 export default function Trash() {
@@ -54,7 +54,7 @@ export default function Trash() {
             />
             {open === item.id && (
               <View style={{ paddingBottom: space.md }}>
-                <Player rec={item} compact />
+                <MiniPlayer rec={item} />
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: space.sm }}>
                   <TextButton label={t('trash.restore')} onPress={() => recover(item)} color={c.ink} bold />
                   <TextButton label={t('trash.deleteNow')} onPress={() => destroy(item)} color={c.danger} />

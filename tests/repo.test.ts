@@ -5,7 +5,7 @@ import { migrate, MIGRATIONS, NewerSchemaError } from '../src/core/sql';
 import { nodeDriver } from './helpers/nodeDriver';
 
 let seq = 0;
-export function rec(day: string, extra: Partial<Recording> = {}): Omit<Recording, 'role' | 'removedAt' | 'updatedAt'> {
+export function rec(day: string, extra: Partial<Recording> = {}): Omit<Recording, 'role' | 'removedAt' | 'updatedAt' | 'peaks'> & { peaks?: string | null } {
   const id = `rec${String(++seq).padStart(6, '0')}`;
   return {
     id,
@@ -134,7 +134,7 @@ describe('merge from elsewhere', () => {
     const { repo } = setup();
     const local = rec('2026-12-15');
     repo.addAsMain(local);
-    const incoming = { ...rec('2026-12-15'), role: 'main' as const, removedAt: null, updatedAt: 0 };
+    const incoming = { ...rec('2026-12-15'), peaks: null, role: 'main' as const, removedAt: null, updatedAt: 0 };
     expect(repo.merge(incoming)).toBe('added-as-alt');
     expect(repo.merge(incoming)).toBe('skipped');
     expect(repo.main('2026-12-15')!.id).toBe(local.id);

@@ -2,7 +2,23 @@ import type { Strings } from './zh-Hans';
 
 const zhHant: Strings = {
   appName: '留聲',
+  tabs: {
+    today: '今天',
+    memories: '回顧',
+    settings: '設定',
+  },
   today: {
+    headlineEmpty: '今天，\n想留下什麼聲音？',
+    headlineDone: '今天的聲音\n已經留下了',
+    holdToTalk: '按住說話',
+    holdHint: '放開儲存 · 上滑鎖定',
+    releaseToSave: '放開儲存',
+    slideToCancel: '左滑取消',
+    releaseToCancel: '放開取消',
+    slideToLock: '上滑鎖定',
+    lockedHint: '已鎖定，輕點紅鍵完成',
+    holdAgain: '麥克風已允許，再按住一次就能錄音',
+    holdTooShort: '按住不放就能錄音',
     prompt: '今天想說點什麼？',
     promptSub: '不用準備，想到哪說到哪',
     tapToRecord: '輕點開始錄音',
@@ -56,7 +72,11 @@ const zhHant: Strings = {
     none: '未記錄心情',
   },
   memories: {
-    title: '回憶',
+    title: '回顧',
+    statDays: '天有錄音',
+    statStreak: '連續最長',
+    statHours: '小時聲音',
+    byYear: '按年查看',
     empty: '這裡會慢慢裝滿你的聲音。\n錄下第一段之後，就能在這裡找到它。',
     days_one: '{{count}} 天',
     days_other: '{{count}} 天',
@@ -71,6 +91,9 @@ const zhHant: Strings = {
     clearFilter: '清除篩選',
   },
   day: {
+    replacedCount_one: '這天還有 {{count}} 段被替換的錄音',
+    replacedCount_other: '這天還有 {{count}} 段被替換的錄音',
+    replacedHint: '保留 30 天，隨時可以換回來',
     recordedAt: '錄於 {{time}}',
     recordedAtZone: '錄於當地 {{time}}（{{offset}}）',
     otherVersions: '這一天的其他版本',
@@ -86,6 +109,9 @@ const zhHant: Strings = {
     next: '後一天',
   },
   player: {
+    back15: '倒退 15 秒',
+    fwd15: '快轉 15 秒',
+    seek: '播放進度',
     play: '播放',
     pause: '暫停',
     speed: '{{rate}}×',

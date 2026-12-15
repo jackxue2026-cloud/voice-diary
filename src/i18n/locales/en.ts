@@ -2,7 +2,23 @@ import type { Strings } from './zh-Hans';
 
 const en: Strings = {
   appName: 'Echoday',
+  tabs: {
+    today: 'Today',
+    memories: 'Look Back',
+    settings: 'Settings',
+  },
   today: {
+    headlineEmpty: 'Today,\nwhat will you leave?',
+    headlineDone: 'Today’s voice\nis saved',
+    holdToTalk: 'Hold to talk',
+    holdHint: 'Release to save · Slide up to lock',
+    releaseToSave: 'Release to save',
+    slideToCancel: 'Slide left to cancel',
+    releaseToCancel: 'Release to cancel',
+    slideToLock: 'Slide up to lock',
+    lockedHint: 'Locked. Tap the red button when you’re done',
+    holdAgain: 'Microphone allowed. Press and hold again to record',
+    holdTooShort: 'Keep holding to record',
     prompt: 'Anything to say today?',
     promptSub: 'No need to prepare. Just talk.',
     tapToRecord: 'Tap to record',
@@ -57,7 +73,11 @@ const en: Strings = {
     none: 'No mood',
   },
   memories: {
-    title: 'Memories',
+    title: 'Look Back',
+    statDays: 'days recorded',
+    statStreak: 'longest streak',
+    statHours: 'hours of voice',
+    byYear: 'By year',
     empty: 'This will slowly fill with your voice.\nAfter your first recording, you’ll find it here.',
     days_one: '{{count}} day',
     days_other: '{{count}} days',
@@ -72,6 +92,9 @@ const en: Strings = {
     clearFilter: 'Clear filter',
   },
   day: {
+    replacedCount_one: '{{count}} replaced take from this day',
+    replacedCount_other: '{{count}} replaced takes from this day',
+    replacedHint: 'Kept for 30 days. Swap back anytime',
     recordedAt: 'Recorded at {{time}}',
     recordedAtZone: 'Recorded at {{time}} local time ({{offset}})',
     otherVersions: 'Other versions of this day',
@@ -87,6 +110,9 @@ const en: Strings = {
     next: 'Next day',
   },
   player: {
+    back15: 'Back 15 seconds',
+    fwd15: 'Forward 15 seconds',
+    seek: 'Playback position',
     play: 'Play',
     pause: 'Pause',
     speed: '{{rate}}×',

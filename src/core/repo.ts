@@ -19,6 +19,7 @@ interface Row {
   lon: number | null;
   removed_at: number | null;
   updated_at: number;
+  peaks: string | null;
 }
 
 function fromRow(r: Row): Recording {
@@ -38,6 +39,7 @@ function fromRow(r: Row): Recording {
     place: hasPlace ? { name: r.place_name, lat: r.lat, lon: r.lon } : null,
     removedAt: r.removed_at == null ? null : Number(r.removed_at),
     updatedAt: Number(r.updated_at),
+    peaks: r.peaks ?? null,
   };
 }
 
@@ -59,11 +61,12 @@ function toParams(r: Recording): SqlValue[] {
     r.place?.lon ?? null,
     r.removedAt,
     r.updatedAt,
+    r.peaks ?? null,
   ];
 }
 
 const COLS =
-  'id, day, role, created_at, time_zone, utc_offset, duration_ms, bytes, segments, mood, mood_word, place_name, lat, lon, removed_at, updated_at';
+  'id, day, role, created_at, time_zone, utc_offset, duration_ms, bytes, segments, mood, mood_word, place_name, lat, lon, removed_at, updated_at, peaks';
 const QS = COLS.split(',').map(() => '?').join(', ');
 
 export interface DaySummary {
@@ -215,7 +218,7 @@ export class Repo {
    * Save a fresh recording as the day's main one. An existing main is never overwritten:
    * it becomes a "replaced" take that stays recoverable for 30 days.
    */
-  addAsMain(rec: Omit<Recording, 'role' | 'removedAt' | 'updatedAt'>): Changed {
+  addAsMain(rec: Omit<Recording, 'role' | 'removedAt' | 'updatedAt' | 'peaks'> & { peaks?: string | null }): Changed {
     const now = this.clock();
     const changed: Recording[] = [];
     this.db.transaction(() => {
@@ -224,7 +227,7 @@ export class Repo {
         this.setRole(existing.id, 'replaced', now);
         changed.push(this.get(existing.id)!);
       }
-      this.insertRaw({ ...rec, role: 'main', removedAt: null, updatedAt: now });
+      this.insertRaw({ ...rec, peaks: rec.peaks ?? null, role: 'main', removedAt: null, updatedAt: now });
       changed.push(this.get(rec.id)!);
     });
     return changed;

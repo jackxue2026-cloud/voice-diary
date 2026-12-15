@@ -1,104 +1,266 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import * as Haptics from 'expo-haptics';
+import { AccessibilityActionEvent, Animated, Easing, PanResponder, StyleSheet, View } from 'react-native';
 import { monthGrid, parseDayKey, toDayKey, daysInMonth, type DayKey } from '../core/dates';
 import { MOODS, type Mood, type Recording } from '../core/model';
+import { peaksFor } from '../core/peaks';
 import type { DaySummary } from '../core/repo';
 import { useApp } from '../platform/AppContext';
 import { useRecordingPlayer } from '../platform/player';
+import { LockIcon, MicIcon, PauseIcon, PlayIcon, SkipIcon } from './icons';
 import { MoodDot, Tap, Txt } from './kit';
-import { radius, space, useTheme } from './theme';
+import { DARK, radius, space, useTheme } from './theme';
+
+export type HoldMode = 'idle' | 'holding' | 'locked' | 'paused';
+
+const LOCK_DISTANCE = 90;
+const CANCEL_DISTANCE = 110;
+export const HOLD_SIZE = 124;
+export const HOLD_BOX = 300;
 
 /**
- * The one big button, in the shape people already know from voice memos:
- * a ring with a solid center. The center is a circle when ready and morphs into
- * a rounded square (stop) while recording. Idle, only the ring breathes, gently.
+ * Press and hold to talk; release to save.
+ * While held: the button swells with your voice and rings ripple outward.
+ * Slide up to the lock to keep recording hands-free; slide left to throw the take away.
  */
-export function RecordButton({ state, onPress, label }: { state: 'idle' | 'recording' | 'paused'; level?: number; onPress(): void; label: string }) {
+export function HoldButton({
+  mode,
+  level,
+  label,
+  lockLabel,
+  onHoldStart,
+  onHoldEnd,
+  onLock,
+  onTap,
+  onCancelArmed,
+}: {
+  mode: HoldMode;
+  level: number;
+  label: string;
+  lockLabel: string;
+  onHoldStart(): void;
+  /** cancelled = the finger was slid left past the cancel point before letting go */
+  onHoldEnd(cancelled: boolean): void;
+  onLock(): void;
+  onTap(): void;
+  onCancelArmed(armed: boolean): void;
+}) {
   const c = useTheme();
-  const morph = useRef(new Animated.Value(state === 'idle' ? 0 : 1)).current;
-  const breath = useRef(new Animated.Value(0)).current;
-  const press = useRef(new Animated.Value(0)).current;
+  const press = useRef(new Animated.Value(0)).current; // 0 rest → 1 held
+  const lift = useRef(new Animated.Value(0)).current; // 0..1 toward the lock
+  const slide = useRef(new Animated.Value(0)).current; // px, ≤ 0
+  const lvl = useRef(new Animated.Value(0)).current;
+  const breathe = useRef(new Animated.Value(0)).current;
+  const ripple = useRef([0, 1, 2].map(() => new Animated.Value(0))).current;
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  const locked = useRef(false);
+  const armed = useRef(false);
+  const cb = useRef({ onHoldStart, onHoldEnd, onLock, onTap, onCancelArmed });
+  cb.current = { onHoldStart, onHoldEnd, onLock, onTap, onCancelArmed };
+
+  const live = mode === 'holding' || mode === 'locked';
 
   useEffect(() => {
-    Animated.spring(morph, { toValue: state === 'idle' ? 0 : 1, speed: 14, bounciness: 6, useNativeDriver: false }).start();
-  }, [state]);
-
-  useEffect(() => {
-    if (state !== 'idle') {
-      breath.stopAnimation();
-      Animated.timing(breath, { toValue: 0, duration: 200, useNativeDriver: true }).start();
-      return;
+    Animated.spring(press, { toValue: mode === 'holding' ? 1 : 0, speed: 20, bounciness: mode === 'holding' ? 7 : 3, useNativeDriver: true }).start();
+    if (mode !== 'holding') {
+      Animated.parallel([
+        Animated.timing(lift, { toValue: 0, duration: 180, useNativeDriver: true }),
+        Animated.spring(slide, { toValue: 0, speed: 18, bounciness: 4, useNativeDriver: true }),
+      ]).start();
     }
+  }, [mode]);
+
+  useEffect(() => {
+    Animated.timing(lvl, { toValue: live ? level : 0, duration: 100, useNativeDriver: true }).start();
+  }, [level, live]);
+
+  // Idle: a slow breath around the button, so it reads as "press me".
+  useEffect(() => {
+    if (mode !== 'idle') return;
     const loop = Animated.loop(
       Animated.sequence([
-        Animated.timing(breath, { toValue: 1, duration: 2400, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(breath, { toValue: 0, duration: 2400, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(breathe, { toValue: 1, duration: 1800, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(breathe, { toValue: 0, duration: 1800, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       ]),
     );
     loop.start();
     return () => loop.stop();
-  }, [state]);
+  }, [mode]);
 
-  const RING = 112;
-  const inner = morph.interpolate({ inputRange: [0, 1], outputRange: [88, 40] });
-  const innerRadius = morph.interpolate({ inputRange: [0, 1], outputRange: [44, 10] });
-  const halo = breath.interpolate({ inputRange: [0, 1], outputRange: [1, 1.22] });
-  const haloOpacity = breath.interpolate({ inputRange: [0, 1], outputRange: [0.55, 0] });
-  const scale = press.interpolate({ inputRange: [0, 1], outputRange: [1, 0.93] });
+  // Recording: three rings ripple outward, staggered.
+  useEffect(() => {
+    if (!live) {
+      ripple.forEach((r) => {
+        r.stopAnimation();
+        r.setValue(0);
+      });
+      return;
+    }
+    const loops = ripple.map((r, i) =>
+      Animated.loop(
+        Animated.sequence([
+          Animated.delay(i * 700),
+          Animated.timing(r, { toValue: 1, duration: 2100, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+          Animated.timing(r, { toValue: 0, duration: 0, useNativeDriver: true }),
+        ]),
+      ),
+    );
+    loops.forEach((l) => l.start());
+    return () => loops.forEach((l) => l.stop());
+  }, [live]);
+
+  const setArmed = (v: boolean) => {
+    if (armed.current === v) return;
+    armed.current = v;
+    if (v) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    cb.current.onCancelArmed(v);
+  };
+
+  const responder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderTerminationRequest: () => false,
+      onShouldBlockNativeResponder: () => true,
+      onPanResponderGrant: () => {
+        const m = modeRef.current;
+        if (m === 'locked' || m === 'paused') return; // a tap on the stop button
+        locked.current = false;
+        armed.current = false;
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+        cb.current.onHoldStart();
+      },
+      onPanResponderMove: (_, g) => {
+        if (modeRef.current !== 'holding' || locked.current) return;
+        const up = Math.max(0, Math.min(1, -g.dy / LOCK_DISTANCE));
+        const left = Math.min(0, Math.max(-CANCEL_DISTANCE * 1.3, g.dx));
+        // Whichever direction dominates wins, so a sloppy slide doesn't do both.
+        if (-g.dx > -g.dy) {
+          lift.setValue(0);
+          slide.setValue(left);
+          setArmed(-left >= CANCEL_DISTANCE);
+        } else {
+          slide.setValue(0);
+          setArmed(false);
+          lift.setValue(up);
+          if (up >= 1) {
+            locked.current = true;
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+            cb.current.onLock();
+          }
+        }
+      },
+      onPanResponderRelease: () => {
+        const m = modeRef.current;
+        if (m === 'locked' || m === 'paused') {
+          if (!locked.current) cb.current.onTap();
+          locked.current = false;
+          return;
+        }
+        if (!locked.current) cb.current.onHoldEnd(armed.current);
+        locked.current = false;
+        setArmed(false);
+      },
+      onPanResponderTerminate: () => {
+        if (!locked.current && modeRef.current === 'holding') cb.current.onHoldEnd(armed.current);
+        locked.current = false;
+        setArmed(false);
+      },
+    }),
+  ).current;
+
+  const scale = Animated.add(press.interpolate({ inputRange: [0, 1], outputRange: [1, 1.07] }), Animated.multiply(lvl, 0.1));
+  const liftY = lift.interpolate({ inputRange: [0, 1], outputRange: [0, -LOCK_DISTANCE * 0.45] });
+  const stop = mode === 'locked' || mode === 'paused';
 
   return (
-    <Pressable
-      onPress={onPress}
-      onPressIn={() => Animated.spring(press, { toValue: 1, speed: 40, bounciness: 0, useNativeDriver: true }).start()}
-      onPressOut={() => Animated.spring(press, { toValue: 0, speed: 20, bounciness: 8, useNativeDriver: true }).start()}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={{ width: RING * 1.6, height: RING * 1.6, alignItems: 'center', justifyContent: 'center' }}
-    >
-      {/* soft halo that breathes outward while waiting */}
+    <View style={{ width: HOLD_BOX, height: HOLD_BOX, alignItems: 'center', justifyContent: 'center' }}>
+      {/* idle halo */}
       <Animated.View
         pointerEvents="none"
         style={{
           position: 'absolute',
-          width: RING,
-          height: RING,
-          borderRadius: RING / 2,
-          borderWidth: 2,
-          borderColor: c.accent,
-          opacity: haloOpacity,
-          transform: [{ scale: halo }],
+          width: 184,
+          height: 184,
+          borderRadius: 92,
+          backgroundColor: c.rec,
+          opacity: Animated.multiply(breathe.interpolate({ inputRange: [0, 1], outputRange: [0.05, 0.09] }), press.interpolate({ inputRange: [0, 1], outputRange: [1, 0] })),
+          transform: [{ scale: breathe.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1.02] }) }],
         }}
       />
+      {ripple.map((r, i) => (
+        <Animated.View
+          key={i}
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            width: HOLD_SIZE,
+            height: HOLD_SIZE,
+            borderRadius: HOLD_SIZE / 2,
+            borderWidth: 1.5,
+            borderColor: c.rec,
+            backgroundColor: c.rec,
+            opacity: r.interpolate({ inputRange: [0, 0.1, 1], outputRange: [0, 0.28, 0] }),
+            transform: [{ translateX: slide }, { scale: Animated.add(r.interpolate({ inputRange: [0, 1], outputRange: [1, 2.3] }), Animated.multiply(lvl, 0.3)) }],
+          }}
+        />
+      ))}
+
+      {/* lock target, appears above the button while holding */}
       <Animated.View
-        style={{
-          width: RING,
-          height: RING,
-          borderRadius: RING / 2,
-          borderWidth: 4,
-          borderColor: state === 'idle' ? c.line : c.accentSoft,
-          backgroundColor: c.raised,
-          alignItems: 'center',
-          justifyContent: 'center',
-          shadowColor: '#000',
-          shadowOpacity: 0.08,
-          shadowRadius: 14,
-          shadowOffset: { width: 0, height: 6 },
-          elevation: 3,
-          transform: [{ scale }],
-        }}
+        pointerEvents="none"
+        style={{ position: 'absolute', top: -86, alignItems: 'center', opacity: mode === 'holding' ? press : 0, transform: [{ translateY: press.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] }}
       >
-        <Animated.View style={{ width: inner, height: inner, borderRadius: innerRadius, backgroundColor: c.accent }} />
+        <View style={{ width: 52, height: 92, borderRadius: 26, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', alignItems: 'center', paddingTop: 14 }}>
+          <Animated.View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 92, backgroundColor: 'rgba(255,255,255,0.16)', transform: [{ translateY: lift.interpolate({ inputRange: [0, 1], outputRange: [92, 0] }) }] }} />
+          <LockIcon color="#FFFFFF" size={20} />
+          <Animated.View style={{ marginTop: 16, opacity: lift.interpolate({ inputRange: [0, 1], outputRange: [0.6, 0] }) }}>
+            <Txt v="small" color="rgba(255,255,255,0.6)">︿</Txt>
+          </Animated.View>
+        </View>
+        <Txt v="small" color={DARK.sub} style={{ marginTop: 8 }}>
+          {lockLabel}
+        </Txt>
       </Animated.View>
-    </Pressable>
+
+      <View
+        {...responder.panHandlers}
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        style={{ width: HOLD_SIZE + 40, height: HOLD_SIZE + 40, alignItems: 'center', justifyContent: 'center' }}
+      >
+        <Animated.View
+          pointerEvents="none"
+          style={{
+            width: HOLD_SIZE,
+            height: HOLD_SIZE,
+            borderRadius: HOLD_SIZE / 2,
+            backgroundColor: c.rec,
+            alignItems: 'center',
+            justifyContent: 'center',
+            overflow: 'visible',
+            shadowColor: c.rec,
+            shadowOpacity: live ? 0.6 : 0.35,
+            shadowRadius: live ? 28 : 16,
+            shadowOffset: { width: 0, height: live ? 0 : 10 },
+            elevation: 8,
+            transform: [{ translateX: slide }, { translateY: liftY }, { scale }],
+          }}
+        >
+          {stop ? <View style={{ width: 34, height: 34, borderRadius: 8, backgroundColor: '#FFFFFF' }} /> : <MicIcon color="#FFFFFF" size={42} strokeWidth={2} filled />}
+        </Animated.View>
+      </View>
+    </View>
   );
 }
 
 /**
- * Your voice as a calm ribbon of bars scrolling right-to-left.
- * Rises quickly with sound, falls slowly, so it reads as speech, not noise.
+ * Your voice as a ribbon of bars, mirrored around the middle, scrolling right to left.
+ * Rises quickly with sound and falls slowly, so it reads as speech rather than noise.
  */
-export function Waveform({ level, active, bars = 44 }: { level: number; active: boolean; bars?: number }) {
-  const c = useTheme();
+export function LiveWave({ level, active, bars = 46, height = 110, color = '#FFFFFF' }: { level: number; active: boolean; bars?: number; height?: number; color?: string }) {
   const [hist, setHist] = useState<number[]>(() => Array(bars).fill(0));
   const smooth = useRef(0);
   const latest = useRef(level);
@@ -107,21 +269,20 @@ export function Waveform({ level, active, bars = 44 }: { level: number; active: 
   useEffect(() => {
     if (!active) return;
     const id = setInterval(() => {
-      const target = Math.pow(Math.max(0, Math.min(1, latest.current)), 1.3);
-      // fast attack, slow release
-      smooth.current = target > smooth.current ? smooth.current + (target - smooth.current) * 0.7 : smooth.current + (target - smooth.current) * 0.25;
-      setHist((h) => [...h.slice(1), smooth.current]);
-    }, 90);
+      const target = Math.pow(Math.max(0, Math.min(1, latest.current)), 1.2);
+      smooth.current += (target - smooth.current) * (target > smooth.current ? 0.75 : 0.3);
+      // a little texture so steady sound doesn't look like a flat bar
+      const v = Math.max(0, Math.min(1, smooth.current * (0.82 + Math.random() * 0.36)));
+      setHist((h) => [...h.slice(1), v]);
+    }, 80);
     return () => clearInterval(id);
   }, [active]);
 
-  const H = 64;
   return (
-    <View style={{ height: H, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, opacity: active ? 1 : 0.45 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <View style={{ height, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {hist.map((v, i) => {
-        const fade = Math.min(1, (i + 1) / (bars * 0.35)); // older bars fade out on the left
-        const h = 4 + v * (H - 4);
-        return <View key={i} style={{ width: 3, height: h, borderRadius: 1.5, backgroundColor: c.accent, opacity: 0.25 + 0.75 * fade }} />;
+        const fade = Math.min(1, (i + 1) / (bars * 0.3));
+        return <View key={i} style={{ width: 4, height: 4 + v * (height - 4), borderRadius: 2, backgroundColor: color, opacity: active ? 0.2 + 0.8 * fade : 0.25 }} />;
       })}
     </View>
   );
@@ -139,14 +300,18 @@ export function LiveDot({ active }: { active: boolean }) {
     }
     const loop = Animated.loop(
       Animated.sequence([
-        Animated.timing(o, { toValue: 0.25, duration: 700, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+        Animated.timing(o, { toValue: 0.3, duration: 700, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
         Animated.timing(o, { toValue: 1, duration: 700, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
       ]),
     );
     loop.start();
     return () => loop.stop();
   }, [active]);
-  return <Animated.View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.accent, opacity: o }} />;
+  return (
+    <Animated.View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: c.rec + '40', alignItems: 'center', justifyContent: 'center', opacity: o }}>
+      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.rec }} />
+    </Animated.View>
+  );
 }
 
 export function MoodPicker({ value, onChange, size = 40 }: { value: Mood | null; onChange(m: Mood | null): void; size?: number }) {
@@ -191,43 +356,139 @@ export function MoodPicker({ value, onChange, size = 40 }: { value: Mood | null;
   );
 }
 
+
 export function PlayButton({ playing, onPress, size = 52 }: { playing: boolean; onPress(): void; size?: number }) {
   const c = useTheme();
   const { t } = useApp();
   return (
-    <Tap onPress={onPress} accessibilityRole="button" accessibilityLabel={playing ? t('player.pause') : t('player.play')}>
-      <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.ink, alignItems: 'center', justifyContent: 'center' }}>
-        {playing ? (
-          <View style={{ flexDirection: 'row', gap: size * 0.12 }}>
-            <View style={{ width: size * 0.1, height: size * 0.34, backgroundColor: c.bg, borderRadius: 2 }} />
-            <View style={{ width: size * 0.1, height: size * 0.34, backgroundColor: c.bg, borderRadius: 2 }} />
-          </View>
-        ) : (
-          <View
-            style={{
-              marginLeft: size * 0.06,
-              width: 0,
-              height: 0,
-              borderTopWidth: size * 0.17,
-              borderBottomWidth: size * 0.17,
-              borderLeftWidth: size * 0.28,
-              borderTopColor: 'transparent',
-              borderBottomColor: 'transparent',
-              borderLeftColor: c.bg,
-            }}
-          />
-        )}
+    <Tap onPress={onPress} haptic accessibilityRole="button" accessibilityLabel={playing ? t('player.pause') : t('player.play')}>
+      <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.ink, alignItems: 'center', justifyContent: 'center', paddingLeft: playing ? 0 : size * 0.06 }}>
+        {playing ? <PauseIcon color={c.bg} size={size * 0.38} /> : <PlayIcon color={c.bg} size={size * 0.38} />}
       </View>
     </Tap>
   );
 }
 
-/** Play button + scrubbable progress + times + speed. */
-export function Player({ rec, compact }: { rec: Recording; compact?: boolean }) {
+/**
+ * The waveform is the progress bar: drag anywhere on it and the playhead follows your finger.
+ * Seeks when you let go (like Voice Memos); while playing, the playhead glides between updates.
+ */
+export function WaveScrubber({
+  rec,
+  position,
+  duration,
+  onSeek,
+  height = 120,
+  bars = 52,
+  barWidth = 3.4,
+  playhead = true,
+  onScrub,
+}: {
+  rec: Recording;
+  position: number;
+  duration: number;
+  onSeek(ms: number): void;
+  height?: number;
+  bars?: number;
+  barWidth?: number;
+  playhead?: boolean;
+  onScrub?(ms: number | null): void;
+}) {
+  const c = useTheme();
+  const { t, fmt } = useApp();
+  const levels = useMemo(() => peaksFor(rec.peaks, rec.id, bars), [rec.peaks, rec.id, bars]);
+  const [w, setW] = useState(0);
+  const [drag, setDrag] = useState<number | null>(null);
+  const left = useRef(0);
+  const box = useRef<{ measureInWindow(cb: (x: number) => void): void } | null>(null);
+  const st = useRef({ w, duration, onSeek, onScrub });
+  st.current = { w, duration, onSeek, onScrub };
+  const frac = drag ?? (duration ? Math.min(1, position / duration) : 0);
+
+  // Glide the playhead between player updates instead of jumping.
+  const x = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!w) return;
+    if (drag != null) x.setValue(frac * w);
+    else Animated.timing(x, { toValue: frac * w, duration: 110, easing: Easing.linear, useNativeDriver: true }).start();
+  }, [frac, w, drag != null]);
+
+  const fracAt = (pageX: number) => Math.max(0, Math.min(1, (pageX - left.current) / Math.max(1, st.current.w)));
+  const responder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > Math.abs(g.dy),
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: (e) => {
+        box.current?.measureInWindow((lx: number) => (left.current = lx));
+        const f = fracAt(e.nativeEvent.pageX);
+        setDrag(f);
+        st.current.onScrub?.(f * st.current.duration);
+        Haptics.selectionAsync().catch(() => {});
+      },
+      onPanResponderMove: (e) => {
+        const f = fracAt(e.nativeEvent.pageX);
+        setDrag(f);
+        st.current.onScrub?.(f * st.current.duration);
+      },
+      onPanResponderRelease: (e) => {
+        const f = fracAt(e.nativeEvent.pageX);
+        st.current.onSeek(f * st.current.duration);
+        st.current.onScrub?.(null);
+        // keep showing the drop point until the player catches up
+        setTimeout(() => setDrag(null), 250);
+      },
+      onPanResponderTerminate: () => {
+        st.current.onScrub?.(null);
+        setDrag(null);
+      },
+    }),
+  ).current;
+
+  const onA11y = (e: AccessibilityActionEvent) => {
+    const step = 15000;
+    if (e.nativeEvent.actionName === 'increment') onSeek(Math.min(duration, position + step));
+    if (e.nativeEvent.actionName === 'decrement') onSeek(Math.max(0, position - step));
+  };
+
+  const gap = w ? (w - bars * barWidth) / (bars - 1) : 2;
+  return (
+    <View
+      ref={box as never}
+      onLayout={(e) => {
+        setW(e.nativeEvent.layout.width);
+        box.current?.measureInWindow((lx: number) => (left.current = lx));
+      }}
+      {...responder.panHandlers}
+      accessible
+      accessibilityRole="adjustable"
+      accessibilityLabel={t('player.seek')}
+      accessibilityValue={{ text: `${fmt.duration(position)} / ${fmt.duration(duration)}` }}
+      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+      onAccessibilityAction={onA11y}
+      style={{ height: height + (playhead ? 28 : 0), justifyContent: 'center' }}
+    >
+      <View style={{ height, flexDirection: 'row', alignItems: 'center', gap: Math.max(1, gap) }} pointerEvents="none">
+        {levels.map((v, i) => (
+          <View key={i} style={{ width: barWidth, height: Math.max(barWidth, v * height), borderRadius: barWidth / 2, backgroundColor: (i + 0.5) / bars <= frac ? c.ink : c.faint, opacity: (i + 0.5) / bars <= frac ? 1 : 0.55 }} />
+        ))}
+      </View>
+      {playhead && w > 0 && (
+        <Animated.View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: -6, width: 12, alignItems: 'center', transform: [{ translateX: x }] }}>
+          <View style={{ width: drag != null ? 14 : 12, height: drag != null ? 14 : 12, borderRadius: 7, backgroundColor: c.rec, marginTop: drag != null ? -1 : 0 }} />
+          <View style={{ flex: 1, width: 2, borderRadius: 1, backgroundColor: c.rec, marginTop: -2 }} />
+        </Animated.View>
+      )}
+    </View>
+  );
+}
+
+/** Full player: waveform scrubber, times, skip ±15 s, play, speed. */
+export function Player({ rec }: { rec: Recording }) {
   const c = useTheme();
   const { fmt, t } = useApp();
   const p = useRecordingPlayer(rec);
-  const [w, setW] = useState(1);
+  const [scrub, setScrub] = useState<number | null>(null);
   if (p.missing) {
     return (
       <Txt v="caption" color={c.danger}>
@@ -235,39 +496,59 @@ export function Player({ rec, compact }: { rec: Recording; compact?: boolean }) 
       </Txt>
     );
   }
-  const frac = p.duration ? Math.min(1, p.position / p.duration) : 0;
+  const shown = scrub ?? p.position;
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-      <PlayButton playing={p.playing} onPress={p.toggle} size={compact ? 40 : 52} />
-      <View style={{ flex: 1 }}>
-        <Pressable
-          onLayout={(e: LayoutChangeEvent) => setW(e.nativeEvent.layout.width)}
-          onPress={(e) => p.seek((e.nativeEvent.locationX / w) * p.duration)}
-          hitSlop={{ top: 14, bottom: 14 }}
-          accessibilityRole="adjustable"
-          accessibilityLabel={`${fmt.duration(p.position)} / ${fmt.duration(p.duration)}`}
-          style={{ height: 20, justifyContent: 'center' }}
-        >
-          <View style={{ height: 4, borderRadius: 2, backgroundColor: c.line }}>
-            <View style={{ width: `${frac * 100}%`, height: 4, borderRadius: 2, backgroundColor: c.ink }} />
-          </View>
-        </Pressable>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Txt v="caption" color={c.sub} style={{ fontVariant: ['tabular-nums'] }}>
-            {fmt.duration(p.position)}
-          </Txt>
-          <Txt v="caption" color={c.sub} style={{ fontVariant: ['tabular-nums'] }}>
-            {fmt.duration(p.duration)}
-          </Txt>
-        </View>
+    <View>
+      <WaveScrubber rec={rec} position={p.position} duration={p.duration} onSeek={p.seek} onScrub={setScrub} />
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
+        <Txt v="caption" color={c.ink} style={{ fontVariant: ['tabular-nums'], fontWeight: '500' }}>
+          {fmt.duration(shown)}
+        </Txt>
+        <Txt v="caption" color={c.sub} style={{ fontVariant: ['tabular-nums'], fontWeight: '500' }}>
+          −{fmt.duration(Math.max(0, p.duration - shown))}
+        </Txt>
       </View>
-      {!compact && (
-        <Tap onPress={p.cycleRate} accessibilityRole="button" style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, borderColor: c.line }}>
-          <Txt v="caption" color={c.sub}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 44, marginTop: space.xl }}>
+        <Tap onPress={() => p.skip(-15000)} haptic accessibilityRole="button" accessibilityLabel={t('player.back15')}>
+          <SkipIcon back color={c.ink} />
+        </Tap>
+        <PlayButton playing={p.playing} onPress={p.toggle} size={76} />
+        <Tap onPress={() => p.skip(15000)} haptic accessibilityRole="button" accessibilityLabel={t('player.fwd15')}>
+          <SkipIcon color={c.ink} />
+        </Tap>
+      </View>
+      <View style={{ alignItems: 'center', marginTop: space.lg }}>
+        <Tap onPress={p.cycleRate} accessibilityRole="button" style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: c.surface }}>
+          <Txt v="caption" style={{ fontWeight: '600', fontVariant: ['tabular-nums'] }}>
             {t('player.speed', { rate: p.rate })}
           </Txt>
         </Tap>
-      )}
+      </View>
+    </View>
+  );
+}
+
+/** Card-sized player: mini waveform you can drag, plus a round play button. */
+export function MiniPlayer({ rec, header, footer }: { rec: Recording; header?: ReactNode; footer?: ReactNode }) {
+  const c = useTheme();
+  const { t } = useApp();
+  const p = useRecordingPlayer(rec);
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        {header}
+        {p.missing ? (
+          <Txt v="caption" color={c.danger} style={{ marginVertical: 8 }}>
+            {t('day.missingAudio')}
+          </Txt>
+        ) : (
+          <View style={{ marginVertical: 8 }}>
+            <WaveScrubber rec={rec} position={p.position} duration={p.duration} onSeek={p.seek} height={26} bars={34} barWidth={3} playhead={false} />
+          </View>
+        )}
+        {footer}
+      </View>
+      <PlayButton playing={p.playing} onPress={p.toggle} size={44} />
     </View>
   );
 }
@@ -325,7 +606,8 @@ export function YearGrid({ year, days, onMonth, today }: { year: number; days: M
   );
 }
 
-export function MonthCalendar({ year, month, days, today, onDay }: { year: number; month: number; days: Map<DayKey, DaySummary>; today: DayKey; onDay(d: DayKey): void }) {
+/** A month: each day a number; a small dot under it in the day's mood color when you recorded. */
+export function MonthCalendar({ year, month, days, today, onDay, selected }: { year: number; month: number; days: Map<DayKey, DaySummary>; today: DayKey; onDay(d: DayKey): void; selected?: DayKey | null }) {
   const c = useTheme();
   const { fmt, firstWeekday } = useApp();
   const weeks = monthGrid(year, month, firstWeekday);
@@ -333,7 +615,7 @@ export function MonthCalendar({ year, month, days, today, onDay }: { year: numbe
     <View>
       <View style={{ flexDirection: 'row', marginBottom: space.sm }}>
         {fmt.weekdayInitials(firstWeekday).map((w, i) => (
-          <Txt key={i} v="caption" color={c.faint} style={{ flex: 1, textAlign: 'center' }}>
+          <Txt key={i} v="small" color={c.sub} style={{ flex: 1, textAlign: 'center', fontWeight: '500' }}>
             {w}
           </Txt>
         ))}
@@ -341,28 +623,20 @@ export function MonthCalendar({ year, month, days, today, onDay }: { year: numbe
       {weeks.map((wk, i) => (
         <View key={i} style={{ flexDirection: 'row' }}>
           {wk.map((d, j) => {
-            if (!d) return <View key={j} style={{ flex: 1, aspectRatio: 1 }} />;
+            if (!d) return <View key={j} style={{ flex: 1, height: 50 }} />;
             const s = days.get(d);
             const isToday = d === today;
-            const dayNum = parseDayKey(d).day;
+            const isSel = d === selected;
             const future = d > today;
+            const filled = isSel || (isToday && !selected);
             return (
-              <Tap key={j} disabled={future} onPress={() => onDay(d)} accessibilityRole="button" accessibilityLabel={fmt.dayLong(d)} style={{ flex: 1, aspectRatio: 1, padding: 3 }}>
-                <View
-                  style={{
-                    flex: 1,
-                    borderRadius: 999,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    backgroundColor: s ? (s.mood ? c.mood[s.mood] : c.noMood) : 'transparent',
-                    borderWidth: isToday ? 1.5 : 0,
-                    borderColor: c.ink,
-                  }}
-                >
-                  <Txt v="body" color={s ? (s.mood ? c.onMood[s.mood] : '#FFFFFF') : future ? c.faint : c.sub} style={{ fontWeight: s ? '600' : '400', fontSize: 15 }}>
-                    {dayNum}
+              <Tap key={j} disabled={future} onPress={() => onDay(d)} accessibilityRole="button" accessibilityLabel={fmt.dayLong(d)} style={{ flex: 1, height: 50, alignItems: 'center', gap: 5 }}>
+                <View style={{ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: filled ? c.ink : 'transparent', borderWidth: isToday && !filled ? 1.5 : 0, borderColor: c.ink }}>
+                  <Txt v="label" color={filled ? c.bg : future ? c.faint : c.ink} style={{ fontVariant: ['tabular-nums'], fontWeight: filled || isToday ? '600' : '500' }}>
+                    {parseDayKey(d).day}
                   </Txt>
                 </View>
+                <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: s ? (s.mood ? c.mood[s.mood] : c.noMood) : 'transparent' }} />
               </Tap>
             );
           })}

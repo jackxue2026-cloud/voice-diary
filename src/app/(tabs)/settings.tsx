@@ -1,15 +1,15 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Switch, View } from 'react-native';
-import { BackupError, type RestorePlan } from '../core/backup';
-import { dayKeyAt } from '../core/dates';
-import { rebuildFromSidecars } from '../core/library';
-import { LANGS, type LangPref } from '../i18n/core';
-import { useApp } from '../platform/AppContext';
-import { applyRestore, exportAndShare, pickBackup, type PickedBackup } from '../platform/backupFlow';
-import { cancelReminders, scheduleDailyReminder } from '../platform/reminders';
-import { Button, Group, Row, Screen, SectionLabel, Sheet, Tap, TextButton, Toast, TopBar, Txt } from '../ui/kit';
-import { space, useTheme } from '../ui/theme';
+import { BackupError, type RestorePlan } from '../../core/backup';
+import { dayKeyAt } from '../../core/dates';
+import { rebuildFromSidecars } from '../../core/library';
+import { LANGS, type LangPref } from '../../i18n/core';
+import { useApp } from '../../platform/AppContext';
+import { applyRestore, exportAndShare, pickBackup, type PickedBackup } from '../../platform/backupFlow';
+import { cancelReminders, scheduleDailyReminder } from '../../platform/reminders';
+import { Button, Group, Row, Screen, SectionLabel, Sheet, Tap, TextButton, Toast, Txt } from '../../ui/kit';
+import { space, useTheme } from '../../ui/theme';
 
 const REMINDER_TIMES = ['07:30', '08:30', '12:30', '18:00', '20:00', '21:00', '22:00', '23:00'];
 
@@ -34,7 +34,7 @@ export default function Settings() {
     setSheet(null);
     // Keep the reminder text in the new language.
     if (reminder) {
-      const { makeT, resolveLang } = await import('../i18n/core');
+      const { makeT, resolveLang } = await import('../../i18n/core');
       const { getLocales } = await import('expo-localization');
       const tt = makeT(resolveLang(p, getLocales()));
       const [h, m] = reminder.split(':').map(Number);
@@ -128,8 +128,10 @@ export default function Settings() {
 
   return (
     <Screen>
-      <TopBar title={t('settings.title')} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: space.xxl }}>
+        <Txt v="large" style={{ marginTop: space.md, marginLeft: space.sm }}>
+          {t('settings.title')}
+        </Txt>
         <SectionLabel>{t('settings.general')}</SectionLabel>
         <Group>
           <Row label={t('settings.language')} value={langLabel} onPress={() => setSheet('lang')} />
