@@ -219,8 +219,12 @@ export function useDiaryRecorder(fs: DiaryFS, repo: Repo, onChanged: () => void)
     }
     const last = s.segments[s.segments.length - 1];
     if (last && last.durationMs === 0) {
-      last.durationMs = ms;
-      closedMs.current += ms;
+      let dur = ms;
+      // After a system interruption the recorder may report 0; ask the file itself.
+      const f = rawFile(last.name);
+      if (dur === 0 && f.exists && (f.size ?? 0) > 4096) dur = await probeDurationMs(f.uri);
+      last.durationMs = dur;
+      closedMs.current += dur;
       writeInflight(s);
     }
   }, [recorder]);
@@ -315,7 +319,9 @@ export function useDiaryRecorder(fs: DiaryFS, repo: Repo, onChanged: () => void)
       await endAudioSession();
       const s = session.current;
       const total = s.segments.reduce((n, g) => n + g.durationMs, 0);
-      if (total < MIN_RECORDING_MS) {
+      const bytes = s.segments.reduce((n, g) => n + (rawFile(g.name).exists ? rawFile(g.name).size ?? 0 : 0), 0);
+      // Only treat as an accidental tap if both the clock and the file agree it's tiny.
+      if (total < MIN_RECORDING_MS && bytes < 24 * 1024) {
         discardFiles(s);
         return 'too-short';
       }
