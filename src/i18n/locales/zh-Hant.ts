@@ -6,6 +6,7 @@ const zhHant: Strings = {
     prompt: '今天想說點什麼？',
     promptSub: '不用準備，想到哪說到哪',
     tapToRecord: '輕點開始錄音',
+    tapToFinish: '輕點方塊完成',
     recording: '正在錄音',
     paused: '已暫停',
     interrupted: '錄音被打斷了，已錄的部分都保存好了',

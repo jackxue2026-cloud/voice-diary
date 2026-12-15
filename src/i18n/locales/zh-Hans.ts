@@ -4,6 +4,7 @@ const zhHans = {
     prompt: '今天想说点什么？',
     promptSub: '不用准备，想到哪说到哪',
     tapToRecord: '轻点开始录音',
+    tapToFinish: '轻点方块完成',
     recording: '正在录音',
     paused: '已暂停',
     interrupted: '录音被打断了，已录的部分都保存好了',

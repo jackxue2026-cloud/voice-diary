@@ -371,9 +371,9 @@ export function useDiaryRecorder(fs: DiaryFS, repo: Repo, onChanged: () => void)
       const st = recorder.getStatus();
       const cur = st.durationMillis || 0;
       setElapsedMs(closedMs.current + cur);
-      // metering is dBFS (-160..0). Map -50..0 to 0..1.
+      // metering is dBFS (-160..0). Speech sits around -45..-10; map that range to 0..1.
       const db = typeof st.metering === 'number' ? st.metering : -160;
-      setLevel(Math.max(0, Math.min(1, (db + 50) / 50)));
+      setLevel(Math.max(0, Math.min(1, (db + 52) / 44)));
 
       if (!st.isRecording) {
         // The system stopped us (phone call, Siri, another app took the mic, media services reset).

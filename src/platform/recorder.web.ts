@@ -17,7 +17,10 @@ export function useDiaryRecorder(_fs: DiaryFS, repo: Repo, onChanged: () => void
     if (status !== 'recording') return;
     const id = setInterval(() => {
       setElapsed(Date.now() - t0.current);
-      setLevel(0.3 + Math.random() * 0.6);
+      const t = Date.now() / 1000;
+      const word = Math.max(0, Math.sin(t * 7) * 0.6 + Math.sin(t * 2.3) * 0.3);
+      const pause = Math.sin(t * 0.9) > 0.75 ? 0.05 : 1;
+      setLevel(Math.min(1, word * pause + Math.random() * 0.15));
     }, 120);
     return () => clearInterval(id);
   }, [status]);

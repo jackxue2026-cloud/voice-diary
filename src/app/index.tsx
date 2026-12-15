@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Alert, AppState, Linking, ScrollView, Switch, TextInput, View } from 'react-native';
 import { addDays, dayKeyAt, isLateNight, onThisDayCandidates, parseDayKey, yearsBetween } from '../core/dates';
 import { writeSidecars } from '../core/library';
@@ -10,7 +10,7 @@ import { capturePlace } from '../platform/location';
 import { LOW_WARN_BYTES, useDiaryRecorder } from '../platform/recorder';
 import { Paths } from 'expo-file-system';
 import { Button, Card, Screen, Sheet, Tap, TextButton, Toast, Txt } from '../ui/kit';
-import { Meta, MoodPicker, Player, RecordButton } from '../ui/parts';
+import { LiveDot, Meta, MoodPicker, Player, RecordButton, Waveform } from '../ui/parts';
 import { radius, space, useTheme } from '../ui/theme';
 
 /** Re-evaluate "today" when the app comes back or the clock crosses midnight. */
@@ -111,21 +111,42 @@ export default function Today() {
         <View style={{ flex: 1, minHeight: 380, alignItems: 'center', justifyContent: 'center' }}>
           {active ? (
             <>
-              <Txt v="mono" style={{ marginBottom: space.sm }} accessibilityLiveRegion="polite">
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: space.xs }}>
+                <LiveDot active={rec.status === 'recording'} />
+                <Txt v="caption" color={c.sub}>
+                  {rec.status === 'paused' ? t('today.paused') : t('today.recording')}
+                </Txt>
+              </View>
+              <Txt v="mono" style={{ marginBottom: space.lg }} accessibilityLiveRegion="polite">
                 {fmt.duration(rec.elapsedMs)}
               </Txt>
-              <Txt v="caption" color={rec.interrupted || rec.stoppedForSpace ? c.accent : c.sub} style={{ textAlign: 'center', minHeight: 36 }}>
-                {rec.stoppedForSpace ? t('today.noSpaceDuring') : rec.interrupted ? t('today.interrupted') : rec.status === 'paused' ? t('today.paused') : t('today.longRecording')}
+              <Waveform level={rec.level} active={rec.status === 'recording'} />
+              <Txt v="caption" color={rec.interrupted || rec.stoppedForSpace ? c.accent : c.faint} style={{ textAlign: 'center', minHeight: 36, marginTop: space.md }}>
+                {rec.stoppedForSpace ? t('today.noSpaceDuring') : rec.interrupted ? t('today.interrupted') : t('today.longRecording')}
               </Txt>
-              <RecordButton state={btnState} level={rec.level} onPress={onBigButton} label={t('today.done')} />
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignSelf: 'stretch', marginTop: space.md, paddingHorizontal: space.lg }}>
-                <TextButton label={t('today.cancel')} onPress={onCancel} />
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.lg }}>
+                <SideButton label={t('today.cancel')} onPress={onCancel}>
+                  <Txt v="heading" color={c.sub}>
+                    ✕
+                  </Txt>
+                </SideButton>
+                <RecordButton state={btnState} onPress={onBigButton} label={t('today.done')} />
                 {rec.status === 'paused' ? (
-                  <TextButton label={t('today.resume')} onPress={rec.resume} color={c.ink} bold />
+                  <SideButton label={t('today.resume')} onPress={rec.resume}>
+                    <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: c.accent }} />
+                  </SideButton>
                 ) : (
-                  <TextButton label={t('today.pause')} onPress={rec.pause} color={c.ink} bold />
+                  <SideButton label={t('today.pause')} onPress={rec.pause}>
+                    <View style={{ flexDirection: 'row', gap: 5 }}>
+                      <View style={{ width: 5, height: 18, borderRadius: 2, backgroundColor: c.ink }} />
+                      <View style={{ width: 5, height: 18, borderRadius: 2, backgroundColor: c.ink }} />
+                    </View>
+                  </SideButton>
                 )}
               </View>
+              <Txt v="caption" color={c.faint} style={{ marginTop: space.xs }}>
+                {t('today.tapToFinish')}
+              </Txt>
             </>
           ) : todays ? (
             <View style={{ alignSelf: 'stretch' }}>
@@ -155,7 +176,7 @@ export default function Today() {
               <Txt v="body" color={c.sub} style={{ textAlign: 'center', marginTop: space.xs, marginBottom: space.lg }}>
                 {t('today.promptSub')}
               </Txt>
-              <RecordButton state="idle" level={0} onPress={onBigButton} label={t('today.tapToRecord')} />
+              <RecordButton state="idle" onPress={onBigButton} label={t('today.tapToRecord')} />
               <Txt v="caption" color={c.faint} style={{ marginTop: space.sm }}>
                 {t('today.tapToRecord')}
               </Txt>
@@ -339,5 +360,20 @@ function SaveSheet({ rec, onClose }: { rec: Recording | null; onClose(): void })
         <Button label={t('save.finish')} onPress={close} />
       </View>
     </Sheet>
+  );
+}
+
+/** Small round secondary control with a caption, flanking the main button. */
+function SideButton({ label, onPress, children }: { label: string; onPress(): void; children: ReactNode }) {
+  const c = useTheme();
+  return (
+    <Tap onPress={onPress} haptic accessibilityRole="button" accessibilityLabel={label} style={{ alignItems: 'center', width: 64 }}>
+      <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: c.line }}>
+        {children}
+      </View>
+      <Txt v="caption" color={c.sub} style={{ marginTop: 6 }}>
+        {label}
+      </Txt>
+    </Tap>
   );
 }

@@ -6,6 +6,7 @@ const en: Strings = {
     prompt: 'Anything to say today?',
     promptSub: 'No need to prepare. Just talk.',
     tapToRecord: 'Tap to record',
+    tapToFinish: 'Tap the square when you’re done',
     recording: 'Recording',
     paused: 'Paused',
     interrupted: 'Recording was interrupted. Everything so far is saved.',

@@ -8,72 +8,145 @@ import { useRecordingPlayer } from '../platform/player';
 import { MoodDot, Tap, Txt } from './kit';
 import { radius, space, useTheme } from './theme';
 
-/** The one big button. Breathes softly when idle; swells with your voice while recording. */
-export function RecordButton({ state, level, onPress, label }: { state: 'idle' | 'recording' | 'paused'; level: number; onPress(): void; label: string }) {
+/**
+ * The one big button, in the shape people already know from voice memos:
+ * a ring with a solid center. The center is a circle when ready and morphs into
+ * a rounded square (stop) while recording. Idle, only the ring breathes, gently.
+ */
+export function RecordButton({ state, onPress, label }: { state: 'idle' | 'recording' | 'paused'; level?: number; onPress(): void; label: string }) {
   const c = useTheme();
+  const morph = useRef(new Animated.Value(state === 'idle' ? 0 : 1)).current;
   const breath = useRef(new Animated.Value(0)).current;
-  const lvl = useRef(new Animated.Value(0)).current;
+  const press = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    Animated.spring(morph, { toValue: state === 'idle' ? 0 : 1, speed: 14, bounciness: 6, useNativeDriver: false }).start();
+  }, [state]);
 
   useEffect(() => {
     if (state !== 'idle') {
       breath.stopAnimation();
-      breath.setValue(0);
+      Animated.timing(breath, { toValue: 0, duration: 200, useNativeDriver: true }).start();
       return;
     }
     const loop = Animated.loop(
       Animated.sequence([
-        Animated.timing(breath, { toValue: 1, duration: 2600, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(breath, { toValue: 0, duration: 2600, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(breath, { toValue: 1, duration: 2400, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(breath, { toValue: 0, duration: 2400, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       ]),
     );
     loop.start();
     return () => loop.stop();
   }, [state]);
 
-  useEffect(() => {
-    Animated.spring(lvl, { toValue: state === 'recording' ? level : 0, speed: 30, bounciness: 0, useNativeDriver: true }).start();
-  }, [level, state]);
-
-  const SIZE = 156;
-  const ringScale = Animated.add(1.0, Animated.multiply(lvl, 0.42));
-  const idleScale = breath.interpolate({ inputRange: [0, 1], outputRange: [1, 1.035] });
+  const RING = 112;
+  const inner = morph.interpolate({ inputRange: [0, 1], outputRange: [88, 40] });
+  const innerRadius = morph.interpolate({ inputRange: [0, 1], outputRange: [44, 10] });
+  const halo = breath.interpolate({ inputRange: [0, 1], outputRange: [1, 1.22] });
+  const haloOpacity = breath.interpolate({ inputRange: [0, 1], outputRange: [0.55, 0] });
+  const scale = press.interpolate({ inputRange: [0, 1], outputRange: [1, 0.93] });
 
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={{ width: SIZE * 1.5, height: SIZE * 1.5, alignItems: 'center', justifyContent: 'center' }}>
-      {({ pressed }) => (
-        <>
-          <Animated.View
-            style={{
-              position: 'absolute',
-              width: SIZE,
-              height: SIZE,
-              borderRadius: SIZE / 2,
-              backgroundColor: c.accentSoft,
-              transform: [{ scale: state === 'recording' ? ringScale : idleScale }],
-              opacity: state === 'paused' ? 0.5 : 1,
-            }}
-          />
-          <Animated.View
-            style={{
-              width: SIZE * 0.72,
-              height: SIZE * 0.72,
-              borderRadius: SIZE,
-              backgroundColor: c.accent,
-              alignItems: 'center',
-              justifyContent: 'center',
-              transform: [{ scale: pressed ? 0.94 : state === 'idle' ? idleScale : 1 }],
-            }}
-          >
-            {state === 'idle' ? (
-              <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: c.accentInk }} />
-            ) : (
-              <View style={{ width: 30, height: 30, borderRadius: 6, backgroundColor: c.accentInk }} />
-            )}
-          </Animated.View>
-        </>
-      )}
+    <Pressable
+      onPress={onPress}
+      onPressIn={() => Animated.spring(press, { toValue: 1, speed: 40, bounciness: 0, useNativeDriver: true }).start()}
+      onPressOut={() => Animated.spring(press, { toValue: 0, speed: 20, bounciness: 8, useNativeDriver: true }).start()}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={{ width: RING * 1.6, height: RING * 1.6, alignItems: 'center', justifyContent: 'center' }}
+    >
+      {/* soft halo that breathes outward while waiting */}
+      <Animated.View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          width: RING,
+          height: RING,
+          borderRadius: RING / 2,
+          borderWidth: 2,
+          borderColor: c.accent,
+          opacity: haloOpacity,
+          transform: [{ scale: halo }],
+        }}
+      />
+      <Animated.View
+        style={{
+          width: RING,
+          height: RING,
+          borderRadius: RING / 2,
+          borderWidth: 4,
+          borderColor: state === 'idle' ? c.line : c.accentSoft,
+          backgroundColor: c.raised,
+          alignItems: 'center',
+          justifyContent: 'center',
+          shadowColor: '#000',
+          shadowOpacity: 0.08,
+          shadowRadius: 14,
+          shadowOffset: { width: 0, height: 6 },
+          elevation: 3,
+          transform: [{ scale }],
+        }}
+      >
+        <Animated.View style={{ width: inner, height: inner, borderRadius: innerRadius, backgroundColor: c.accent }} />
+      </Animated.View>
     </Pressable>
   );
+}
+
+/**
+ * Your voice as a calm ribbon of bars scrolling right-to-left.
+ * Rises quickly with sound, falls slowly, so it reads as speech, not noise.
+ */
+export function Waveform({ level, active, bars = 44 }: { level: number; active: boolean; bars?: number }) {
+  const c = useTheme();
+  const [hist, setHist] = useState<number[]>(() => Array(bars).fill(0));
+  const smooth = useRef(0);
+  const latest = useRef(level);
+  latest.current = level;
+
+  useEffect(() => {
+    if (!active) return;
+    const id = setInterval(() => {
+      const target = Math.pow(Math.max(0, Math.min(1, latest.current)), 1.3);
+      // fast attack, slow release
+      smooth.current = target > smooth.current ? smooth.current + (target - smooth.current) * 0.7 : smooth.current + (target - smooth.current) * 0.25;
+      setHist((h) => [...h.slice(1), smooth.current]);
+    }, 90);
+    return () => clearInterval(id);
+  }, [active]);
+
+  const H = 64;
+  return (
+    <View style={{ height: H, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, opacity: active ? 1 : 0.45 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {hist.map((v, i) => {
+        const fade = Math.min(1, (i + 1) / (bars * 0.35)); // older bars fade out on the left
+        const h = 4 + v * (H - 4);
+        return <View key={i} style={{ width: 3, height: h, borderRadius: 1.5, backgroundColor: c.accent, opacity: 0.25 + 0.75 * fade }} />;
+      })}
+    </View>
+  );
+}
+
+/** Small red dot that pulses while recording. */
+export function LiveDot({ active }: { active: boolean }) {
+  const c = useTheme();
+  const o = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (!active) {
+      o.stopAnimation();
+      o.setValue(0.35);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(o, { toValue: 0.25, duration: 700, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+        Animated.timing(o, { toValue: 1, duration: 700, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [active]);
+  return <Animated.View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.accent, opacity: o }} />;
 }
 
 export function MoodPicker({ value, onChange, size = 40 }: { value: Mood | null; onChange(m: Mood | null): void; size?: number }) {
