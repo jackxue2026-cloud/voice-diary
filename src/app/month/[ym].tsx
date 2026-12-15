@@ -62,7 +62,7 @@ export default function Month() {
             </Txt>
           </View>
         }
-        renderItem={({ item }) => <RecRow rec={item} onPress={() => router.push(`/day/${item.day}`)} />}
+        renderItem={({ item }) => <RecRow withinMonth rec={item} onPress={() => router.push(`/day/${item.day}`)} />}
       />
     </Screen>
   );

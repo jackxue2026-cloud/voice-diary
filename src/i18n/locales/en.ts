@@ -60,7 +60,7 @@ const en: Strings = {
     empty: 'This will slowly fill with your voice.\nAfter your first recording, you’ll find it here.',
     days_one: '{{count}} day',
     days_other: '{{count}} days',
-    randomDay: 'A random day',
+    randomDay: 'Random day',
     filter: 'Filter',
     allMoods: 'Any mood',
     allPlaces: 'Any place',

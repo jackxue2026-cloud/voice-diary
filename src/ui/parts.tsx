@@ -286,7 +286,7 @@ export function MonthCalendar({ year, month, days, today, onDay }: { year: numbe
                     borderColor: c.ink,
                   }}
                 >
-                  <Txt v="body" color={s ? '#FFFFFF' : future ? c.faint : c.sub} style={{ fontWeight: s ? '600' : '400', fontSize: 15 }}>
+                  <Txt v="body" color={s ? (s.mood ? c.onMood[s.mood] : '#FFFFFF') : future ? c.faint : c.sub} style={{ fontWeight: s ? '600' : '400', fontSize: 15 }}>
                     {dayNum}
                   </Txt>
                 </View>
@@ -300,16 +300,16 @@ export function MonthCalendar({ year, month, days, today, onDay }: { year: numbe
 }
 
 /** List row for a recording (search results, month list, trash). */
-export function RecRow({ rec, onPress, right, sub }: { rec: Recording; onPress?(): void; right?: ReactNode; sub?: string }) {
+export function RecRow({ rec, onPress, right, sub, withinMonth }: { rec: Recording; onPress?(): void; right?: ReactNode; sub?: string; withinMonth?: boolean }) {
   const c = useTheme();
   const { fmt } = useApp();
   return (
     <Tap onPress={onPress} disabled={!onPress} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: space.md, gap: space.md }}>
       <View style={{ width: 10, height: 36, borderRadius: 5, backgroundColor: rec.mood ? c.mood[rec.mood] : c.noMood }} />
       <View style={{ flex: 1 }}>
-        <Txt v="body">{fmt.dayShort(rec.day)}</Txt>
+        <Txt v="body">{withinMonth ? `${fmt.monthDay(rec.day)}  ${fmt.weekday(rec.day)}` : fmt.dayShort(rec.day)}</Txt>
         <Txt v="caption" color={c.sub} numberOfLines={1}>
-          {[fmt.duration(rec.durationMs), rec.place?.name, sub].filter(Boolean).join(' · ')}
+          {[fmt.duration(rec.durationMs), rec.moodWord, rec.place?.name, sub].filter(Boolean).join(' · ')}
         </Txt>
       </View>
       {right}

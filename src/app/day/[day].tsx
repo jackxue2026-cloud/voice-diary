@@ -108,7 +108,7 @@ function Details({ rec }: { rec: Recording }) {
   return (
     <View style={{ marginTop: space.lg, gap: 6 }}>
       <Txt v="caption" color={c.sub}>
-        {when} · {fmt.duration(rec.durationMs)}
+        {when}
       </Txt>
       <Txt v="caption" color={c.sub}>
         {rec.place?.name ?? (rec.place?.lat != null ? `${rec.place.lat.toFixed(3)}, ${rec.place.lon?.toFixed(3)}` : t('day.noPlace'))}

@@ -93,8 +93,15 @@ export function TopBar({ title, right, backLabel }: { title?: string; right?: Re
   const c = useTheme();
   const { t } = useApp();
   return (
-    <View style={{ height: 48, flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.lg }}>
-      <View style={{ flex: 1, alignItems: 'flex-start' }}>
+    <View style={{ height: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.lg }}>
+      {title ? (
+        <View pointerEvents="none" style={{ position: 'absolute', left: 96, right: 96, alignItems: 'center' }}>
+          <Txt v="heading" numberOfLines={1}>
+            {title}
+          </Txt>
+        </View>
+      ) : null}
+      <View style={{ alignItems: 'flex-start' }}>
         {router.canGoBack() && (
           <Tap onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t('common.back')} style={{ paddingVertical: 8, paddingRight: 12 }}>
             <Txt v="body" color={c.sub}>
@@ -103,14 +110,7 @@ export function TopBar({ title, right, backLabel }: { title?: string; right?: Re
           </Tap>
         )}
       </View>
-      {title ? (
-        <Txt v="heading" numberOfLines={1} style={{ flex: 2, textAlign: 'center' }}>
-          {title}
-        </Txt>
-      ) : (
-        <View style={{ flex: 2 }} />
-      )}
-      <View style={{ flex: 1, alignItems: 'flex-end' }}>{right}</View>
+      <View style={{ alignItems: 'flex-end' }}>{right}</View>
     </View>
   );
 }

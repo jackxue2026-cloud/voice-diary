@@ -14,9 +14,11 @@ const light = {
   accentInk: '#FFFFFF',
   accentSoft: '#F0DDD4',
   danger: '#B03A2E',
-  noMood: '#A79E92',
+  noMood: '#857B70',
   scrim: 'rgba(30,24,18,0.35)',
-  mood: { 1: '#6F7D96', 2: '#9CA7A9', 3: '#CDBE9F', 4: '#E2B65A', 5: '#E48868' } as Record<Mood, string>,
+  mood: { 1: '#677A9C', 2: '#97ADB5', 3: '#D3C3A0', 4: '#E5B656', 5: '#E48868' } as Record<Mood, string>,
+  /** Text drawn on top of a mood color. */
+  onMood: { 1: '#FFFFFF', 2: '#FFFFFF', 3: '#3A3128', 4: '#3A3128', 5: '#FFFFFF' } as Record<Mood, string>,
 };
 
 const dark: typeof light = {
@@ -32,9 +34,10 @@ const dark: typeof light = {
   accentInk: '#1A1210',
   accentSoft: '#3A2520',
   danger: '#E26D5E',
-  noMood: '#6E6A64',
+  noMood: '#77716A',
   scrim: 'rgba(0,0,0,0.55)',
-  mood: { 1: '#7F8FAD', 2: '#8E999C', 3: '#BBAA88', 4: '#D9AE52', 5: '#DE8466' } as Record<Mood, string>,
+  mood: { 1: '#7F8FAD', 2: '#8FA6AE', 3: '#BBAA88', 4: '#D9AE52', 5: '#DE8466' } as Record<Mood, string>,
+  onMood: { 1: '#FFFFFF', 2: '#1A1C22', 3: '#1A1C22', 4: '#1A1C22', 5: '#1A1C22' } as Record<Mood, string>,
 };
 
 export type Theme = typeof light;

@@ -64,7 +64,7 @@ export function AppProvider({ children, fallback }: { children: ReactNode; fallb
     (async () => {
       try {
         const fs = expoDiaryFS();
-        const { db, recreated } = openDiaryDb();
+        const { db, recreated } = await openDiaryDb();
         const repo = new Repo(db);
         const pref = repo.getSetting('language') as LangPref | null;
         if (pref) setLangPrefState(pref);

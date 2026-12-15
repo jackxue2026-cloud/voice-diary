@@ -162,7 +162,7 @@ export default function Today() {
             </>
           )}
 
-          {!active && lateNight && (
+          {!active && lateNight && (!todays || asYesterday) && (
             <Tap
               onPress={() => setAsYesterday((v) => !v)}
               accessibilityRole="switch"
