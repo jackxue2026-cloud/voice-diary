@@ -17,7 +17,7 @@
 ## 3. 生成 API 密钥（让云端打包可以签名和上传）
 App Store Connect → 用户和访问 → 集成 → App Store Connect API → 团队密钥 → “+”
 - 名称：GitHub Actions
-- 访问权限：App 管理（App Manager）
+- 访问权限：管理（Admin）。云端自动签名需要创建证书和描述文件，只有 Admin 权限的密钥可以做到
 - 下载 `.p8` 文件（只能下载一次），记下 **密钥 ID** 和页面上方的 **Issuer ID**
 
 团队 ID（Team ID）在 [Membership](https://developer.apple.com/account#MembershipDetailsCard) 页面。
