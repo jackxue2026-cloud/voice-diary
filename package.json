@@ -1,7 +1,7 @@
 {
-  "name": "echoday-tmp",
+  "name": "echoday",
   "version": "1.0.0",
-  "main": "index.ts",
+  "main": "expo-router/entry",
   "dependencies": {
     "expo": "~58.1.3",
     "expo-audio": "~58.0.12",
@@ -16,12 +16,11 @@
     "expo-notifications": "~58.1.11",
     "expo-router": "~58.1.0",
     "expo-sharing": "~58.0.24",
+    "expo-splash-screen": "~58.0.15",
     "expo-sqlite": "~58.0.19",
     "expo-status-bar": "~58.0.6",
     "expo-system-ui": "~58.0.7",
-    "i18next": "^27.2.12",
     "react": "19.3.0",
-    "react-i18next": "^18.0.3",
     "react-native": "0.88.2",
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.31.0"
@@ -36,7 +35,10 @@
     "start": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "check": "tsc --noEmit && vitest run"
   },
   "private": true
 }

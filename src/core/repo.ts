@@ -124,6 +124,17 @@ export class Repo {
       .map(fromRow);
   }
 
+  /** Nearest earlier/later day that has a recording. */
+  adjacentDay(day: DayKey, dir: 1 | -1): DayKey | null {
+    const r = this.db.get<{ day: string }>(
+      dir > 0
+        ? `SELECT day FROM recordings WHERE role = 'main' AND day > ? ORDER BY day ASC LIMIT 1`
+        : `SELECT day FROM recordings WHERE role = 'main' AND day < ? ORDER BY day DESC LIMIT 1`,
+      [day],
+    );
+    return r?.day ?? null;
+  }
+
   years(): { year: number; count: number }[] {
     return this.db
       .all<{ y: string; n: number }>(

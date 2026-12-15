@@ -1,0 +1,108 @@
+import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { File } from 'expo-file-system';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { Recording } from '../core/model';
+import { diaryRoot } from './expoFS';
+
+let active: { pause(): void } | null = null;
+
+/**
+ * Plays a recording made of one or more segments as if it were a single track.
+ * Only one recording plays at a time across the app.
+ */
+export function useRecordingPlayer(rec: Recording | null) {
+  const uris = useMemo(() => (rec ? rec.segments.map((s) => new File(diaryRoot(), s).uri) : []), [rec?.id, rec?.segments.join('|')]);
+  const missing = useMemo(() => (rec ? rec.segments.some((s) => !new File(diaryRoot(), s).exists) : false), [uris]);
+  const player = useAudioPlayer(uris[0] ? { uri: uris[0] } : null, { updateInterval: 200 });
+  const status = useAudioPlayerStatus(player);
+  const [index, setIndex] = useState(0);
+  const [rate, setRateState] = useState(1);
+  const segDur = useRef<number[]>([]);
+  const wantPlay = useRef(false);
+  const total = rec?.durationMs ?? 0;
+
+  // Segment boundaries: use stored durations split evenly when unknown, refined as segments load.
+  useEffect(() => {
+    segDur.current = uris.map(() => (uris.length ? total / uris.length : 0));
+    setIndex(0);
+    wantPlay.current = false;
+    if (uris[0]) player.replace({ uri: uris[0] });
+  }, [uris.join('|')]);
+
+  useEffect(() => {
+    if (status.isLoaded && status.duration > 0) segDur.current[index] = status.duration * 1000;
+  }, [status.isLoaded, status.duration, index]);
+
+  const offsetOf = (i: number) => segDur.current.slice(0, i).reduce((a, b) => a + b, 0);
+
+  // Advance to the next segment when one ends.
+  useEffect(() => {
+    if (!status.didJustFinish) return;
+    if (index < uris.length - 1) {
+      const next = index + 1;
+      setIndex(next);
+      player.replace({ uri: uris[next] });
+      player.setPlaybackRate(rate);
+      player.play();
+    } else {
+      wantPlay.current = false;
+      setIndex(0);
+      if (uris.length > 1) player.replace({ uri: uris[0] });
+      else player.seekTo(0).catch(() => {});
+    }
+  }, [status.didJustFinish]);
+
+  useEffect(() => () => {
+    if (active === player) active = null;
+  }, [player]);
+
+  const play = useCallback(async () => {
+    if (active && active !== player) active.pause();
+    active = player;
+    await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false, interruptionMode: 'doNotMix', shouldPlayInBackground: true }).catch(() => {});
+    wantPlay.current = true;
+    player.setPlaybackRate(rate);
+    player.play();
+  }, [player, rate]);
+
+  const pause = useCallback(() => {
+    wantPlay.current = false;
+    player.pause();
+  }, [player]);
+
+  const seek = useCallback(
+    async (ms: number) => {
+      let i = 0;
+      while (i < uris.length - 1 && ms >= offsetOf(i + 1)) i++;
+      const within = Math.max(0, ms - offsetOf(i)) / 1000;
+      if (i !== index) {
+        setIndex(i);
+        player.replace({ uri: uris[i] });
+      }
+      await player.seekTo(within).catch(() => {});
+    },
+    [uris, index, player],
+  );
+
+  const cycleRate = useCallback(() => {
+    const next = rate === 1 ? 1.5 : rate === 1.5 ? 0.75 : 1;
+    setRateState(next);
+    player.setPlaybackRate(next);
+  }, [rate, player]);
+
+  const position = offsetOf(index) + (status.currentTime || 0) * 1000;
+  const duration = Math.max(total, segDur.current.reduce((a, b) => a + b, 0));
+
+  return {
+    playing: status.playing,
+    position: Math.min(position, duration),
+    duration,
+    rate,
+    missing,
+    play,
+    pause,
+    toggle: () => (status.playing ? pause() : play()),
+    seek,
+    cycleRate,
+  };
+}
