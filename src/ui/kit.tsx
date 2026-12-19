@@ -31,9 +31,13 @@ export function Screen({ children, style }: { children: ReactNode; style?: Style
 }
 
 type Variant = keyof typeof type;
+// Follow the user's text size, but cap it where a bigger font would break fixed layouts
+// (the big timer, headlines next to the record button).
+const FONT_CAP: Partial<Record<Variant, number>> = { timer: 1, mono: 1.1, large: 1.25, display: 1.3, title: 1.4, heading: 1.5 };
+
 export function Txt({ v = 'body', color, style, ...p }: TextProps & { v?: Variant; color?: string }) {
   const c = useTheme();
-  return <Text {...p} style={[type[v] as TextStyle, { color: color ?? c.ink }, style]} />;
+  return <Text maxFontSizeMultiplier={FONT_CAP[v] ?? 1.5} {...p} style={[type[v] as TextStyle, { color: color ?? c.ink }, style]} />;
 }
 
 export function Tap({ style, children, haptic, onPress, ...p }: PressableProps & { style?: StyleProp<ViewStyle>; haptic?: boolean }) {

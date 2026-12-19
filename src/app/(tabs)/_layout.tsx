@@ -36,7 +36,7 @@ function TabBar({ state, navigation }: { state: { index: number; routes: { key: 
             style={{ flex: 1, alignItems: 'center', gap: 3 }}
           >
             <Icon color={color} size={25} strokeWidth={on ? 2 : 1.8} />
-            <Text style={{ fontSize: 10.5, fontWeight: '500', color }}>{labels[r.name]}</Text>
+            <Text maxFontSizeMultiplier={1.2} style={{ fontSize: 10.5, fontWeight: '500', color }}>{labels[r.name]}</Text>
           </Pressable>
         );
       })}

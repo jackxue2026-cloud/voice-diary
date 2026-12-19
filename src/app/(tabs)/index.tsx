@@ -2,9 +2,10 @@ import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Animated, AppState, Linking, StyleSheet, Switch, TextInput, useWindowDimensions, View } from 'react-native';
+import { Alert, Animated, AppState, Linking, ScrollView, StyleSheet, Switch, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { holdCenterY } from '../../ui/holdLayout';
+import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { addDays, dayKeyAt, isLateNight, onThisDayCandidates, parseDayKey, yearsBetween } from '../../core/dates';
 import { writeSidecars } from '../../core/library';
 import { MAX_PER_DAY, type Mood, type Recording } from '../../core/model';
@@ -57,6 +58,8 @@ export default function Today() {
     setToast(t(redo ? 'today.redoReady' : 'today.deleted'));
   };
   const [holding, setHolding] = useState(false);
+  const [listTop, setListTop] = useState<number | null>(null);
+  const [listH, setListH] = useState<number | null>(null);
   const [locked, setLocked] = useState(false);
   const [cancelArmed, setCancelArmed] = useState(false);
   const starting = useRef<Promise<unknown> | null>(null);
@@ -97,6 +100,19 @@ export default function Today() {
     if (r === 'too-short') setToast(t('today.holdTooShort'));
     else if (r) setSaved(r);
   };
+
+  // If the app leaves the foreground while a finger is still on the button (call, Control Center,
+  // home swipe), iOS may never deliver the touch release. Treat it as letting go: keep what was said.
+  const holdRef = useRef({ holding: false, locked: false, end: (_: boolean) => {} });
+  holdRef.current.holding = holding;
+  holdRef.current.locked = locked;
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s: string) => {
+      const h = holdRef.current;
+      if (s !== 'active' && h.holding && !h.locked) h.end(false);
+    });
+    return () => sub.remove();
+  }, []);
 
   const onHoldStart = async () => {
     if (starting.current) return;
@@ -142,6 +158,7 @@ export default function Today() {
       await rec.cancel();
     } else await finish();
   };
+  holdRef.current.end = onHoldEnd;
 
   const onLock = () => {
     setLocked(true);
@@ -167,10 +184,12 @@ export default function Today() {
 
   // The button never moves while your finger is on it, so it sits at the same spot in every state.
   const usable = H - insets.top;
-  const cy = insets.top + Math.round(usable * 0.56);
+  const cy = holdCenterY({ H, top: insets.top, tabBar: TAB_BAR, holdSize: HOLD_SIZE, listTop, listH });
   const captionTop = cy + HOLD_SIZE / 2 + 36;
   const tabTop = H - TAB_BAR;
   const cardRoom = tabTop - (captionTop + 64) - 16;
+  // On short screens (iPhone SE) the clip list would run under the button; cap it and let it scroll.
+  const listMax = listTop == null ? undefined : Math.max(72, cy - HOLD_SIZE / 2 - 20 - listTop);
   const fg = active ? DARK.ink : c.ink;
   const sub = active ? DARK.sub : c.sub;
 
@@ -240,7 +259,11 @@ export default function Today() {
 
       {/* today's recordings so far */}
       {!active && todays.length > 0 && (
-        <View style={{ marginHorizontal: space.lg, marginTop: space.lg }}>
+        <View
+          onLayout={(e) => setListTop(e.nativeEvent.layout.y)}
+          style={{ marginHorizontal: space.lg, marginTop: space.lg, maxHeight: showButton ? listMax : undefined }}
+        >
+          <ScrollView bounces={false} showsVerticalScrollIndicator={false} scrollEnabled={showButton} onContentSizeChange={(_, h) => setListH(h)}>
           <VoiceThread
             recs={todays}
             actions={(r) => [
@@ -248,6 +271,18 @@ export default function Today() {
               { label: t('today.remove'), color: c.danger, onPress: () => removeClip(r) },
             ]}
           />
+          </ScrollView>
+          {showButton && listMax != null && listH != null && listH > listMax && (
+            <Svg pointerEvents="none" width="100%" height={28} style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
+              <Defs>
+                <LinearGradient id="listFade" x1="0" y1="0" x2="0" y2="1">
+                  <Stop offset="0" stopColor={c.bg} stopOpacity={0} />
+                  <Stop offset="1" stopColor={c.bg} stopOpacity={1} />
+                </LinearGradient>
+              </Defs>
+              <Rect width="100%" height={28} fill="url(#listFade)" />
+            </Svg>
+          )}
         </View>
       )}
 
