@@ -34,6 +34,14 @@ export function useRecordingPlayer(input: Recording | Recording[] | null, opts?:
     wantPlay.current = false;
     player.pause();
   };
+  // Someone else started playing: rewind to the very beginning so no stale progress is left.
+  handle.stop = () => {
+    wantPlay.current = false;
+    player.pause();
+    setIndex(0);
+    if (uris.length > 1) player.replace({ uri: uris[0] });
+    else player.seekTo(0).catch(() => {});
+  };
 
   // Segment boundaries: use stored durations split evenly when unknown, refined as segments load.
   useEffect(() => {

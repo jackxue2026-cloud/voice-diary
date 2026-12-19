@@ -10,7 +10,7 @@ export function useRecordingPlayer(input: Recording | Recording[] | null, opts?:
   const [playing, setPlaying] = useState(false);
   const [pos, setPos] = useState(0);
   useEffect(() => setPos(0), [d]);
-  const handle = useRef({ pause: () => setPlaying(false) }).current;
+  const handle = useRef({ pause: () => setPlaying(false), stop: () => (setPlaying(false), setPos(0)) }).current;
   useEffect(() => () => releasePlayback(handle), []);
   const play = () => {
     claimPlayback(handle);

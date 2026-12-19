@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { claimPlayback, currentPlayback, releasePlayback, stopAllPlayback } from '../src/platform/playback';
 
-const handle = () => ({ pause: vi.fn() });
+const handle = () => ({ pause: vi.fn(), stop: vi.fn() });
 
 describe('one thing plays at a time', () => {
   it('starting a second clip pauses the first', () => {
@@ -9,8 +9,10 @@ describe('one thing plays at a time', () => {
     const b = handle();
     claimPlayback(a);
     claimPlayback(b);
-    expect(a.pause).toHaveBeenCalledTimes(1);
-    expect(b.pause).not.toHaveBeenCalled();
+    // the first one is reset to the start, not merely paused
+    expect(a.stop).toHaveBeenCalledTimes(1);
+    expect(a.pause).not.toHaveBeenCalled();
+    expect(b.stop).not.toHaveBeenCalled();
     expect(currentPlayback()).toBe(b);
     stopAllPlayback();
   });
@@ -21,8 +23,8 @@ describe('one thing plays at a time', () => {
     claimPlayback(a);
     claimPlayback(b);
     claimPlayback(a);
-    expect(b.pause).toHaveBeenCalledTimes(1);
-    expect(a.pause).toHaveBeenCalledTimes(1);
+    expect(b.stop).toHaveBeenCalledTimes(1);
+    expect(a.stop).toHaveBeenCalledTimes(1);
     expect(currentPlayback()).toBe(a);
     stopAllPlayback();
   });
@@ -31,6 +33,7 @@ describe('one thing plays at a time', () => {
     const a = handle();
     claimPlayback(a);
     claimPlayback(a);
+    expect(a.stop).not.toHaveBeenCalled();
     expect(a.pause).not.toHaveBeenCalled();
     stopAllPlayback();
   });
@@ -50,7 +53,26 @@ describe('one thing plays at a time', () => {
     const a = handle();
     claimPlayback(a);
     stopAllPlayback();
-    expect(a.pause).toHaveBeenCalledTimes(1);
+    expect(a.stop).toHaveBeenCalledTimes(1);
     expect(currentPlayback()).toBeNull();
+  });
+
+  it('with three parts, only the latest one keeps any progress', () => {
+    const [a, b, c] = [handle(), handle(), handle()];
+    claimPlayback(a);
+    claimPlayback(b);
+    claimPlayback(c);
+    expect(a.stop).toHaveBeenCalledTimes(1);
+    expect(b.stop).toHaveBeenCalledTimes(1);
+    expect(c.stop).not.toHaveBeenCalled();
+    stopAllPlayback();
+  });
+
+  it('a player without stop() is still paused', () => {
+    const old = { pause: vi.fn() };
+    claimPlayback(old);
+    claimPlayback(handle());
+    expect(old.pause).toHaveBeenCalledTimes(1);
+    stopAllPlayback();
   });
 });
