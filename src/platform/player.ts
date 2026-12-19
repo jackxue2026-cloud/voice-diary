@@ -27,16 +27,29 @@ export function useRecordingPlayer(input: Recording | Recording[] | null, opts?:
   const [rate, setRateState] = useState(1);
   const segDur = useRef<number[]>([]);
   const wantPlay = useRef(false);
+  // What the UI shows. Native status lags ~100–300 ms behind play/pause/seek, which made buttons
+  // flicker and stale progress linger; so the UI follows our intent, and status only corrects it.
+  const [intent, setIntentState] = useState(false);
+  const intentAt = useRef(0);
+  const setIntent = (on: boolean) => {
+    intentAt.current = Date.now();
+    setIntentState(on);
+  };
+  // Parked = rewound to the start and idle; position reads 0 even before native status catches up.
+  const [parked, setParked] = useState(true);
   const total = recs.reduce((n, r) => n + r.durationMs, 0);
   // Stable handle so another player (or the recorder) can pause this one.
   const handle = useRef<PlaybackHandle>({ pause: () => {} }).current;
   handle.pause = () => {
     wantPlay.current = false;
+    setIntent(false);
     player.pause();
   };
   // Someone else started playing: rewind to the very beginning so no stale progress is left.
   handle.stop = () => {
     wantPlay.current = false;
+    setIntent(false);
+    setParked(true);
     player.pause();
     setIndex(0);
     if (uris.length > 1) player.replace({ uri: uris[0] });
@@ -48,12 +61,23 @@ export function useRecordingPlayer(input: Recording | Recording[] | null, opts?:
     segDur.current = parts.map((p) => p.ms);
     setIndex(0);
     wantPlay.current = false;
+    setIntent(false);
+    setParked(true);
     if (uris[0]) player.replace({ uri: uris[0] });
   }, [uris.join('|')]);
 
   useEffect(() => {
     if (status.isLoaded && status.duration > 0) segDur.current[index] = status.duration * 1000;
   }, [status.isLoaded, status.duration, index]);
+
+  // Paused from outside (phone call, headphones unplugged, another app): follow the system.
+  useEffect(() => {
+    if (intent && status.isLoaded && !status.playing && !status.didJustFinish && Date.now() - intentAt.current > 1200) {
+      wantPlay.current = false;
+      setIntent(false);
+      releasePlayback(handle);
+    }
+  }, [status.playing, status.isLoaded]);
 
   const offsetOf = (i: number) => segDur.current.slice(0, i).reduce((a, b) => a + b, 0);
 
@@ -71,6 +95,8 @@ export function useRecordingPlayer(input: Recording | Recording[] | null, opts?:
       }
     } else {
       wantPlay.current = false;
+      setIntent(false);
+      setParked(true);
       releasePlayback(handle);
       setIndex(0);
       if (uris.length > 1) player.replace({ uri: uris[0] });
@@ -91,6 +117,8 @@ export function useRecordingPlayer(input: Recording | Recording[] | null, opts?:
   const play = useCallback(async () => {
     claimPlayback(handle);
     wantPlay.current = true;
+    setIntent(true);
+    setParked(false);
     await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false, interruptionMode: 'doNotMix', shouldPlayInBackground: true }).catch(() => {});
     // Another player may have claimed playback while we awaited the audio mode.
     if (!wantPlay.current) return;
@@ -108,9 +136,13 @@ export function useRecordingPlayer(input: Recording | Recording[] | null, opts?:
       let i = 0;
       while (i < uris.length - 1 && ms >= offsetOf(i + 1)) i++;
       const within = Math.max(0, ms - offsetOf(i)) / 1000;
+      // Scrubbing a part makes it the active one; any other part is rewound.
+      claimPlayback(handle);
+      setParked(false);
       if (i !== index) {
         setIndex(i);
         player.replace({ uri: uris[i] });
+        if (wantPlay.current) player.play();
       }
       await player.seekTo(within).catch(() => {});
     },
@@ -131,18 +163,18 @@ export function useRecordingPlayer(input: Recording | Recording[] | null, opts?:
     player.setPlaybackRate(next);
   }, [rate, player]);
 
-  const position = offsetOf(index) + (status.currentTime || 0) * 1000;
+  const position = parked ? 0 : offsetOf(index) + (status.currentTime || 0) * 1000;
   const duration = Math.max(total, segDur.current.reduce((a, b) => a + b, 0));
 
   return {
-    playing: status.playing,
+    playing: intent,
     position: Math.min(position, duration),
     duration,
     rate,
     missing,
     play,
     pause,
-    toggle: () => (status.playing || wantPlay.current ? pause() : play()),
+    toggle: () => (intent ? pause() : play()),
     seek,
     skip: (deltaMs: number) => seek(Math.max(0, Math.min(Math.min(position, duration) + deltaMs, duration - 50))),
     cycleRate,

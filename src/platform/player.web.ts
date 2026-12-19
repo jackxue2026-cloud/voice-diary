@@ -26,7 +26,10 @@ export function useRecordingPlayer(input: Recording | Recording[] | null, opts?:
     const id = setInterval(() => setPos((p) => (p + 100 * rate >= d ? (setPlaying(false), releasePlayback(handle), setTimeout(() => onEnded.current?.(), 0), 0) : p + 100 * rate)), 100);
     return () => clearInterval(id);
   }, [playing, rate, d]);
-  const seek = async (ms: number) => setPos(Math.max(0, Math.min(d, ms)));
+  const seek = async (ms: number) => {
+    claimPlayback(handle);
+    setPos(Math.max(0, Math.min(d, ms)));
+  };
   return {
     playing,
     position: pos,
