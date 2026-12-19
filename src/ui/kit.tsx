@@ -1,4 +1,5 @@
 import * as Haptics from 'expo-haptics';
+import { BackIcon } from './icons';
 import { router } from 'expo-router';
 import { useEffect, useRef, type ReactNode } from 'react';
 import {
@@ -89,11 +90,12 @@ export function Button({ label, onPress, kind = 'primary', disabled }: { label: 
 }
 
 /** Quiet top bar: back on the left, title centered, optional action on the right. */
-export function TopBar({ title, right, backLabel }: { title?: string; right?: ReactNode; backLabel?: string }) {
+/** iOS-style navigation bar: chevron + label on the left (always there, falls back to a parent route), centered title. */
+export function TopBar({ title, right, backLabel, fallback = '/' }: { title?: string; right?: ReactNode; backLabel?: string; fallback?: string }) {
   const c = useTheme();
   const { t } = useApp();
   return (
-    <View style={{ height: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.lg }}>
+    <View style={{ height: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.sm }}>
       {title ? (
         <View pointerEvents="none" style={{ position: 'absolute', left: 96, right: 96, alignItems: 'center' }}>
           <Txt v="heading" numberOfLines={1}>
@@ -101,16 +103,18 @@ export function TopBar({ title, right, backLabel }: { title?: string; right?: Re
           </Txt>
         </View>
       ) : null}
-      <View style={{ alignItems: 'flex-start' }}>
-        {router.canGoBack() && (
-          <Tap onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t('common.back')} style={{ paddingVertical: 8, paddingRight: 12 }}>
-            <Txt v="body" color={c.sub}>
-              ‹ {backLabel ?? t('common.back')}
-            </Txt>
-          </Tap>
-        )}
-      </View>
-      <View style={{ alignItems: 'flex-end' }}>{right}</View>
+      <Tap
+        onPress={() => (router.canGoBack() ? router.back() : router.replace(fallback as never))}
+        accessibilityRole="button"
+        accessibilityLabel={backLabel ?? t('common.back')}
+        style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingRight: 12 }}
+      >
+        <BackIcon color={c.ink} size={26} />
+        <Txt v="body" color={c.ink} style={{ marginLeft: -2 }}>
+          {backLabel ?? t('common.back')}
+        </Txt>
+      </Tap>
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>{right}</View>
     </View>
   );
 }

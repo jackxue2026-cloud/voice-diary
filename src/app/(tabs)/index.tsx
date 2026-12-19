@@ -238,10 +238,10 @@ export default function Today() {
 
       {/* today's recordings so far */}
       {!active && todays.length > 0 && (
-        <View style={{ marginHorizontal: space.lg, marginTop: space.lg, backgroundColor: c.surface, borderRadius: radius.lg, overflow: 'hidden' }}>
+        <View style={{ marginHorizontal: space.lg, marginTop: space.lg, gap: 10 }}>
           {todays.map((r, i) => (
-            <SwipeRow key={r.id} bg={c.surface} onDelete={() => removeClip(r)} deleteLabel={t('today.remove')}>
-              <View style={{ paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: i ? StyleSheet.hairlineWidth : 0, borderTopColor: c.line }}>
+            <SwipeRow key={r.id} bg={c.surface} radius={radius.lg} onDelete={() => removeClip(r)} deleteLabel={t('today.remove')}>
+              <View style={{ paddingHorizontal: 16, paddingVertical: 12 }}>
                 <MiniPlayer
                   rec={r}
                   scrub={false}

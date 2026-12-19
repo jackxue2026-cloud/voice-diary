@@ -73,6 +73,7 @@ const zhHant: Strings = {
     placeUnknown: '無法取得地點',
     placeDenied: '未取得定位權限',
     discard: '不要這段',
+    redo: '刪掉重錄',
     discardTitle: '不要這段錄音？',
     discardBody: '它會移到「最近刪除」，30 天內可以找回。',
     finish: '好了',
@@ -198,6 +199,7 @@ const zhHant: Strings = {
   trash: {
     title: '最近刪除',
     empty: '沒有最近刪除的錄音',
+    emptyHint: '刪掉的錄音會在這裡保留 30 天',
     hint: '這裡的錄音會在 30 天後永久刪除',
     daysLeft_one: '還剩 {{count}} 天',
     daysLeft_other: '還剩 {{count}} 天',

@@ -102,7 +102,7 @@ export default function Memories() {
             [String(stats.best), t('memories.statStreak')],
             [stats.hours >= 10 ? String(Math.round(stats.hours)) : stats.hours.toFixed(1), t('memories.statHours')],
           ].map(([n, l]) => (
-            <View key={l} style={{ flex: 1, backgroundColor: c.surface, borderRadius: 16, paddingVertical: 12, paddingHorizontal: 14 }}>
+            <View key={l} style={{ flex: 1, backgroundColor: c.surface, borderRadius: radius.md, paddingVertical: 12, paddingHorizontal: 14 }}>
               <Txt v="title" style={{ fontSize: 22, letterSpacing: -0.3, fontVariant: ['tabular-nums'] }}>{n}</Txt>
               <Txt v="small" color={c.sub} style={{ marginTop: 2 }} numberOfLines={1}>{l}</Txt>
             </View>

@@ -74,6 +74,7 @@ const en: Strings = {
     placeUnknown: 'Couldn’t get location',
     placeDenied: 'Location access is off',
     discard: 'Delete this',
+    redo: 'Delete & redo',
     discardTitle: 'Delete this recording?',
     discardBody: 'It moves to Recently Deleted and can be recovered for 30 days.',
     finish: 'Done',
@@ -199,6 +200,7 @@ const en: Strings = {
   trash: {
     title: 'Recently Deleted',
     empty: 'Nothing recently deleted',
+    emptyHint: 'Deleted recordings stay here for 30 days',
     hint: 'Recordings here are permanently deleted after 30 days',
     daysLeft_one: '{{count}} day left',
     daysLeft_other: '{{count}} days left',

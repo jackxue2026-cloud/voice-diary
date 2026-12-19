@@ -5,8 +5,8 @@ import { dayKeyAt, formatOffset, isValidDayKey, utcOffsetMinutes } from '../../c
 import { writeSidecars } from '../../core/library';
 import type { Recording } from '../../core/model';
 import { useApp } from '../../platform/AppContext';
-import { MoodDot, Screen, Tap, TextButton, Txt } from '../../ui/kit';
-import { BackIcon, ChevronIcon, PinIcon } from '../../ui/icons';
+import { MoodDot, Screen, Tap, TopBar, TextButton, Txt } from '../../ui/kit';
+import { ChevronIcon, PinIcon } from '../../ui/icons';
 import { MiniPlayer, MoodPicker, Player } from '../../ui/parts';
 import { radius, space, useTheme } from '../../ui/theme';
 
@@ -40,19 +40,20 @@ export default function Day() {
 
   return (
     <Screen>
-      <View style={{ height: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.sm }}>
-        <Tap onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} accessibilityRole="button" accessibilityLabel={t('common.back')} style={{ padding: 10 }}>
-          <BackIcon color={c.ink} />
-        </Tap>
-        <View style={{ flexDirection: 'row' }}>
-          <Tap onPress={() => prev && router.setParams({ day: prev })} disabled={!prev} accessibilityLabel={t('day.prev')} style={{ padding: 10 }}>
-            <ChevronIcon dir="left" color={prev ? c.ink : c.faint} size={20} />
-          </Tap>
-          <Tap onPress={() => next && router.setParams({ day: next })} disabled={!next} accessibilityLabel={t('day.next')} style={{ padding: 10 }}>
-            <ChevronIcon color={next ? c.ink : c.faint} size={20} />
-          </Tap>
-        </View>
-      </View>
+      <TopBar
+        backLabel={t('tabs.memories')}
+        fallback="/memories"
+        right={
+          <>
+            <Tap onPress={() => prev && router.setParams({ day: prev })} disabled={!prev} accessibilityRole="button" accessibilityLabel={t('day.prev')} style={{ padding: 11 }}>
+              <ChevronIcon dir="up" color={prev ? c.ink : c.faint} size={22} />
+            </Tap>
+            <Tap onPress={() => next && router.setParams({ day: next })} disabled={!next} accessibilityRole="button" accessibilityLabel={t('day.next')} style={{ padding: 11 }}>
+              <ChevronIcon dir="down" color={next ? c.ink : c.faint} size={22} />
+            </Tap>
+          </>
+        }
+      />
       <ScrollView contentContainerStyle={{ paddingHorizontal: space.xl, paddingBottom: space.xxl }}>
         <Txt v="label" color={c.sub} style={{ marginTop: space.sm }}>
           {fmt.weekday(day)}

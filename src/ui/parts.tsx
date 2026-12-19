@@ -672,7 +672,7 @@ export function MiniPlayer({ rec, recs, header, footer, scrub = true }: { rec?: 
  * iOS-style list row: swipe left to reveal Delete, swipe all the way to delete at once.
  * Tapping an open row closes it.
  */
-export function SwipeRow({ children, onDelete, deleteLabel, bg }: { children: ReactNode; onDelete(): void; deleteLabel: string; bg: string }) {
+export function SwipeRow({ children, onDelete, deleteLabel, bg, radius: r = 0 }: { children: ReactNode; onDelete(): void; deleteLabel: string; bg: string; radius?: number }) {
   const c = useTheme();
   const ACTION = 84;
   const x = useRef(new Animated.Value(0)).current;
@@ -710,7 +710,7 @@ export function SwipeRow({ children, onDelete, deleteLabel, bg }: { children: Re
     }),
   ).current;
   return (
-    <View onLayout={(e) => (st.current.w = e.nativeEvent.layout.width)} style={{ overflow: 'hidden' }}>
+    <View onLayout={(e) => (st.current.w = e.nativeEvent.layout.width)} style={{ overflow: 'hidden', borderRadius: r }}>
       {shown && <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: c.danger, alignItems: 'flex-end', justifyContent: 'center' }]}>
         <Tap onPress={fire} accessibilityRole="button" accessibilityLabel={deleteLabel} style={{ width: ACTION, height: '100%', alignItems: 'center', justifyContent: 'center' }}>
           <Txt v="label" color="#FFFFFF" style={{ fontWeight: '600' }}>

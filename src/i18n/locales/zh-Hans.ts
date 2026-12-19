@@ -71,6 +71,7 @@ const zhHans = {
     placeUnknown: '无法获取地点',
     placeDenied: '未获得定位权限',
     discard: '不要这段',
+    redo: '删掉重录',
     discardTitle: '不要这段录音？',
     discardBody: '它会移到「最近删除」，30 天内可以找回。',
     finish: '好了',
@@ -196,6 +197,7 @@ const zhHans = {
   trash: {
     title: '最近删除',
     empty: '没有最近删除的录音',
+    emptyHint: '删掉的录音会在这里保留 30 天',
     hint: '这里的录音会在 30 天后永久删除',
     daysLeft_one: '还剩 {{count}} 天',
     daysLeft_other: '还剩 {{count}} 天',

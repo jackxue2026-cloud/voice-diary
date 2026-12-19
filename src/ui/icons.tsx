@@ -49,8 +49,8 @@ export function BackIcon({ size = 28, color }: P) {
     </Svg>
   );
 }
-export function ChevronIcon({ size = 18, color, dir = 'right' }: P & { dir?: 'left' | 'right' | 'up' }) {
-  const d = dir === 'right' ? 'M9 5l7 7-7 7' : dir === 'left' ? 'M15 5l-7 7 7 7' : 'M6 15l6-6 6 6';
+export function ChevronIcon({ size = 18, color, dir = 'right' }: P & { dir?: 'left' | 'right' | 'up' | 'down' }) {
+  const d = dir === 'right' ? 'M9 5l7 7-7 7' : dir === 'left' ? 'M15 5l-7 7 7 7' : dir === 'down' ? 'M6 9l6 6 6-6' : 'M6 15l6-6 6 6';
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
       <Path d={d} {...line(color, 2.4)} />

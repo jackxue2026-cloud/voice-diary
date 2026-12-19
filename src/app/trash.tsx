@@ -35,15 +35,25 @@ export default function Trash() {
 
   return (
     <Screen>
-      <TopBar title={t('trash.title')} />
+      <TopBar title={t('trash.title')} backLabel={t('tabs.settings')} fallback="/settings" />
       <FlatList
         data={items}
         keyExtractor={(r) => r.id}
         contentContainerStyle={{ paddingHorizontal: space.xl, paddingBottom: space.xxl }}
         ListHeaderComponent={
-          <Txt v="caption" color={c.sub} style={{ marginVertical: space.md }}>
-            {items.length ? t('trash.hint') : t('trash.empty')}
-          </Txt>
+          items.length ? (
+            <Txt v="caption" color={c.sub} style={{ marginVertical: space.md }}>
+              {t('trash.hint')}
+            </Txt>
+          ) : undefined
+        }
+        ListEmptyComponent={
+          <View style={{ alignItems: 'center', paddingTop: 220, paddingHorizontal: space.lg }}>
+            <Txt v="heading">{t('trash.empty')}</Txt>
+            <Txt v="caption" color={c.sub} style={{ marginTop: 6, textAlign: 'center' }}>
+              {t('trash.emptyHint')}
+            </Txt>
+          </View>
         }
         renderItem={({ item }) => (
           <View style={{ borderBottomWidth: 1, borderBottomColor: c.line }}>
