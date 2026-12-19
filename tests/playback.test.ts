@@ -86,4 +86,15 @@ describe('one thing plays at a time', () => {
     expect(currentPlayback()).toBe(b);
     stopAllPlayback();
   });
+
+  it('a player that was already released cannot crash the next play', () => {
+    const dead = { pause: () => { throw new Error('Cannot use shared object that was already released'); }, stop: () => { throw new Error('released'); } };
+    claimPlayback(dead);
+    const b = handle();
+    expect(() => claimPlayback(b)).not.toThrow();
+    expect(currentPlayback()).toBe(b);
+    claimPlayback(dead);
+    expect(() => stopAllPlayback()).not.toThrow();
+    expect(currentPlayback()).toBeNull();
+  });
 });

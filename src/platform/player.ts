@@ -38,22 +38,35 @@ export function useRecordingPlayer(input: Recording | Recording[] | null, opts?:
   // Parked = rewound to the start and idle; position reads 0 even before native status catches up.
   const [parked, setParked] = useState(true);
   const total = recs.reduce((n, r) => n + r.durationMs, 0);
+  // Set to false on unmount. expo-audio releases the native player in its own cleanup, which runs
+  // BEFORE ours; touching a released player throws and crashed the app when leaving a screen.
+  const alive = useRef(true);
+  const safe = (fn: () => unknown) => {
+    if (!alive.current) return;
+    try {
+      const r = fn();
+      if (r && typeof (r as Promise<unknown>).catch === 'function') (r as Promise<unknown>).catch(() => {});
+    } catch {
+      // the native player is gone; nothing to stop
+    }
+  };
   // Stable handle so another player (or the recorder) can pause this one.
   const handle = useRef<PlaybackHandle>({ pause: () => {} }).current;
   handle.pause = () => {
     wantPlay.current = false;
+    if (!alive.current) return;
     setIntent(false);
-    player.pause();
+    safe(() => player.pause());
   };
   // Someone else started playing: rewind to the very beginning so no stale progress is left.
   handle.stop = () => {
     wantPlay.current = false;
+    if (!alive.current) return;
     setIntent(false);
     setParked(true);
-    player.pause();
     setIndex(0);
-    if (uris.length > 1) player.replace({ uri: uris[0] });
-    else player.seekTo(0).catch(() => {});
+    safe(() => player.pause());
+    safe(() => (uris.length > 1 ? player.replace({ uri: uris[0] }) : player.seekTo(0)));
   };
 
   // Segment boundaries: use stored durations split evenly when unknown, refined as segments load.
@@ -63,7 +76,7 @@ export function useRecordingPlayer(input: Recording | Recording[] | null, opts?:
     wantPlay.current = false;
     setIntent(false);
     setParked(true);
-    if (uris[0]) player.replace({ uri: uris[0] });
+    if (uris[0]) safe(() => player.replace({ uri: uris[0] }));
   }, [uris.join('|')]);
 
   useEffect(() => {
@@ -86,11 +99,11 @@ export function useRecordingPlayer(input: Recording | Recording[] | null, opts?:
     if (index < uris.length - 1) {
       const next = index + 1;
       setIndex(next);
-      player.replace({ uri: uris[next] });
-      player.setPlaybackRate(rate);
+      safe(() => player.replace({ uri: uris[next] }));
+      safe(() => player.setPlaybackRate(rate));
       if (wantPlay.current) {
         claimPlayback(handle);
-        player.play();
+        safe(() => player.play());
       }
     } else {
       wantPlay.current = false;
@@ -98,20 +111,22 @@ export function useRecordingPlayer(input: Recording | Recording[] | null, opts?:
       setParked(true);
       releasePlayback(handle);
       setIndex(0);
-      if (uris.length > 1) player.replace({ uri: uris[0] });
-      else player.seekTo(0).catch(() => {});
+      if (uris.length > 1) safe(() => player.replace({ uri: uris[0] }));
+      else safe(() => player.seekTo(0));
       onEnded.current?.();
     }
   }, [status.didJustFinish]);
 
-  // Stop when the screen goes away, so audio never keeps playing with no visible control.
-  useEffect(
-    () => () => {
-      handle.pause();
+  // Leaving the screen: give up the active slot and never touch the player again. (Releasing the
+  // native player, which expo-audio does itself, already stops the sound.)
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      wantPlay.current = false;
       releasePlayback(handle);
-    },
-    [player],
-  );
+    };
+  }, []);
 
   const play = useCallback(async () => {
     claimPlayback(handle);
@@ -119,10 +134,10 @@ export function useRecordingPlayer(input: Recording | Recording[] | null, opts?:
     setIntent(true);
     setParked(false);
     await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false, interruptionMode: 'doNotMix', shouldPlayInBackground: true }).catch(() => {});
-    // Another player may have claimed playback while we awaited the audio mode.
-    if (!wantPlay.current) return;
-    player.setPlaybackRate(rate);
-    player.play();
+    // Another player may have claimed playback (or the screen closed) while we awaited.
+    if (!wantPlay.current || !alive.current) return;
+    safe(() => player.setPlaybackRate(rate));
+    safe(() => player.play());
   }, [player, rate]);
 
   // A paused part stays the "active" one, so starting any other part rewinds it and clears its red.
@@ -140,10 +155,10 @@ export function useRecordingPlayer(input: Recording | Recording[] | null, opts?:
       setParked(false);
       if (i !== index) {
         setIndex(i);
-        player.replace({ uri: uris[i] });
-        if (wantPlay.current) player.play();
+        safe(() => player.replace({ uri: uris[i] }));
+        if (wantPlay.current) safe(() => player.play());
       }
-      await player.seekTo(within).catch(() => {});
+      safe(() => player.seekTo(within));
     },
     [uris, index, player],
   );
@@ -151,7 +166,7 @@ export function useRecordingPlayer(input: Recording | Recording[] | null, opts?:
   const setRate = useCallback(
     (r: number) => {
       setRateState(r);
-      player.setPlaybackRate(r);
+      safe(() => player.setPlaybackRate(r));
     },
     [player],
   );
@@ -159,7 +174,7 @@ export function useRecordingPlayer(input: Recording | Recording[] | null, opts?:
   const cycleRate = useCallback(() => {
     const next = rate === 1 ? 1.5 : rate === 1.5 ? 0.75 : 1;
     setRateState(next);
-    player.setPlaybackRate(next);
+    safe(() => player.setPlaybackRate(next));
   }, [rate, player]);
 
   const position = parked ? 0 : offsetOf(index) + (status.currentTime || 0) * 1000;

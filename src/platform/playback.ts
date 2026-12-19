@@ -6,7 +6,15 @@
  */
 export type PlaybackHandle = { pause(): void; stop?(): void };
 
-const halt = (h: PlaybackHandle) => (h.stop ? h.stop() : h.pause());
+const halt = (h: PlaybackHandle) => {
+  // A player whose screen is gone must never take the app down with it.
+  try {
+    if (h.stop) h.stop();
+    else h.pause();
+  } catch {
+    // ignore
+  }
+};
 
 let current: PlaybackHandle | null = null;
 
