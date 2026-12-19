@@ -8,7 +8,7 @@ import { LANGS, type LangPref } from '../../i18n/core';
 import { useApp } from '../../platform/AppContext';
 import { applyRestore, exportAndShare, pickBackup, type PickedBackup } from '../../platform/backupFlow';
 import { cancelReminders, scheduleDailyReminder } from '../../platform/reminders';
-import { Button, Group, Row, Screen, SectionLabel, Sheet, Tap, TextButton, Toast, Txt } from '../../ui/kit';
+import { Button, Group, Row, Screen, Sheet, Tap, TextButton, Toast, Txt } from '../../ui/kit';
 import { space, useTheme } from '../../ui/theme';
 
 const REMINDER_TIMES = ['07:30', '08:30', '12:30', '18:00', '20:00', '21:00', '22:00', '23:00'];
@@ -132,13 +132,12 @@ export default function Settings() {
         <Txt v="large" style={{ marginTop: space.md, marginLeft: space.sm }}>
           {t('settings.title')}
         </Txt>
-        <SectionLabel>{t('settings.general')}</SectionLabel>
+        <View style={{ height: space.xl }} />
         <Group>
           <Row label={t('settings.language')} value={langLabel} onPress={() => setSheet('lang')} />
           <Row label={t('settings.reminder')} value={reminder ?? t('settings.reminderOff')} onPress={() => setSheet('reminder')} />
           <Row
-            label={t('settings.locationDefault')}
-            hint={t('settings.locationHint')}
+            label={t('settings.location')}
             right={
               <Switch
                 value={locDefault}
@@ -151,24 +150,25 @@ export default function Settings() {
           />
         </Group>
 
-        <SectionLabel>{t('settings.data')}</SectionLabel>
+        <View style={{ height: space.xl }} />
         <Group>
           <Row
             label={t('settings.exportBackup')}
-            hint={`${t('settings.exportHint')}\n${lastBackup ? t('settings.lastBackup', { date: fmt.dayShort(dayKeyAt(new Date(Number(lastBackup)))) }) : t('settings.neverBackedUp')}`}
+            value={lastBackup ? t('settings.backupLast', { date: fmt.monthDay(dayKeyAt(new Date(Number(lastBackup)))) }) : t('settings.backupNever')}
             onPress={doExport}
           />
-          <Row label={t('settings.restore')} hint={t('settings.restoreHint')} onPress={doPick} />
-          <Row label={t('settings.recentlyDeleted')} value={trashCount ? String(trashCount) : undefined} onPress={() => router.push('/trash')} />
-          <Row label={t('settings.storage')} value={t('settings.storageValue', { count: stats.count, size: fmt.bytes(stats.totalBytes) })} />
-          <Row label={t('settings.rescan')} onPress={rescan} />
+          <Row label={t('settings.restore')} onPress={doPick} />
         </Group>
 
-        <SectionLabel>{t('settings.about')}</SectionLabel>
+        <View style={{ height: space.xl }} />
         <Group>
-          <Row label={t('settings.privacy')} onPress={() => setSheet('privacy')} />
-          <Row label={t('appName')} value={t('settings.version', { version: appVersion })} />
+          <Row label={t('settings.recentlyDeleted')} value={trashCount ? String(trashCount) : undefined} onPress={() => router.push('/trash')} />
+          <Row label={t('settings.aboutPrivacy')} onPress={() => setSheet('privacy')} />
         </Group>
+
+        <Txt v="small" color={c.faint} style={{ textAlign: 'center', marginTop: space.xl }}>
+          {t('appName')} {appVersion} · {t('settings.footer', { count: stats.count, size: fmt.bytes(stats.totalBytes) })}
+        </Txt>
       </ScrollView>
 
       <Sheet visible={sheet === 'lang'} onClose={() => setSheet(null)}>
@@ -193,6 +193,12 @@ export default function Settings() {
         <Txt v="body" color={c.sub}>
           {t('settings.privacyBody')}
         </Txt>
+        <Txt v="caption" color={c.faint} style={{ marginTop: space.xl }}>
+          {t('appName')} {t('settings.version', { version: appVersion })} · {t('settings.storageValue', { count: stats.count, size: fmt.bytes(stats.totalBytes) })}
+        </Txt>
+        <View style={{ alignItems: 'flex-start', marginTop: space.sm, marginLeft: -space.xs }}>
+          <TextButton label={t('settings.rescan')} onPress={() => (setSheet(null), rescan())} />
+        </View>
       </Sheet>
 
       <Sheet visible={!!picked} onClose={() => (picked?.cleanup(), setPicked(null))}>

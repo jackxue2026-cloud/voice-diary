@@ -115,6 +115,11 @@ const zhHans = {
     speed: '{{rate}}×',
   },
   settings: {
+    location: '记录地点',
+    backupNever: '未备份',
+    backupLast: '上次 {{date}}',
+    aboutPrivacy: '关于与隐私',
+    footer: '{{count}} 段录音 · {{size}}',
     title: '设置',
     general: '通用',
     language: '语言',

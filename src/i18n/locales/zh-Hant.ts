@@ -117,6 +117,11 @@ const zhHant: Strings = {
     speed: '{{rate}}×',
   },
   settings: {
+    location: '記錄地點',
+    backupNever: '未備份',
+    backupLast: '上次 {{date}}',
+    aboutPrivacy: '關於與隱私',
+    footer: '{{count}} 段錄音 · {{size}}',
     title: '設定',
     general: '一般',
     language: '語言',

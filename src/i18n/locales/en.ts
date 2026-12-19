@@ -118,6 +118,11 @@ const en: Strings = {
     speed: '{{rate}}×',
   },
   settings: {
+    location: 'Save location',
+    backupNever: 'Never',
+    backupLast: 'Last {{date}}',
+    aboutPrivacy: 'About & Privacy',
+    footer: '{{count}} recordings · {{size}}',
     title: 'Settings',
     general: 'General',
     language: 'Language',
