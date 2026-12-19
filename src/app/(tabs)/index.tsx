@@ -63,6 +63,8 @@ export default function Today() {
   const targetDay = lateNight && asYesterday ? yesterday : today;
   const todays = useMemo(() => repo.mains(targetDay), [repo, targetDay, dataVersion]);
   const full = todays.length >= MAX_PER_DAY;
+  const dayMood = useMemo(() => repo.dayMood(targetDay), [repo, targetDay, dataVersion]);
+  const [moodSheet, setMoodSheet] = useState(false);
   const memory = useMemo(() => {
     const first = repo.stats().firstDay;
     if (!first) return null;
@@ -212,9 +214,15 @@ export default function Today() {
                 {Array.from({ length: MAX_PER_DAY }, (_, i) => (
                   <View key={i} style={{ width: i < todays.length ? 22 : 8, height: 8, borderRadius: 4, backgroundColor: i < todays.length ? c.ink : c.line }} />
                 ))}
-                <Txt v="caption" color={c.sub} style={{ marginLeft: 6 }}>
+                <Txt v="caption" color={c.sub} style={{ marginLeft: 6, flex: 1 }} numberOfLines={1}>
                   {full ? t('today.full') : t('today.left', { count: MAX_PER_DAY - todays.length })}
                 </Txt>
+                <Tap onPress={() => setMoodSheet(true)} haptic accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 5, paddingHorizontal: 10, borderRadius: radius.pill, backgroundColor: c.surface }}>
+                  {dayMood.mood ? <MoodDot color={c.mood[dayMood.mood]} size={9} /> : null}
+                  <Txt v="caption" style={{ fontWeight: '500' }} numberOfLines={1}>
+                    {dayMood.mood || dayMood.word ? [dayMood.mood ? t(`mood.${dayMood.mood}`) : null, dayMood.word].filter(Boolean).join(' · ') : t('today.addMood')}
+                  </Txt>
+                </Tap>
               </View>
             )}
           </>
@@ -233,9 +241,7 @@ export default function Today() {
                     <Txt v="small" style={{ fontWeight: '600' }}>
                       {t('today.clipN', { n: i + 1 })} · <Txt v="small" color={c.sub}>{fmt.time(r.createdAt, r.utcOffset)}</Txt>
                     </Txt>
-                    <Tap onPress={() => setSaved(r)} hitSlop={10}>
-                      {r.mood ? <MoodDot color={c.mood[r.mood]} size={9} /> : <Txt v="small" color={c.sub}>{t('day.editMood')} ›</Txt>}
-                    </Tap>
+
                   </View>
                 }
               />
@@ -343,8 +349,58 @@ export default function Today() {
       )}
 
       <SaveSheet rec={saved} onClose={() => setSaved(null)} />
+      <DayMoodSheet day={moodSheet ? targetDay : null} onClose={() => setMoodSheet(false)} />
       <Toast text={toast ?? notice} onDone={() => (toast ? setToast(null) : setNotice(null))} />
     </View>
+  );
+}
+
+/** Today's mood: one choice for the whole day, however many recordings it has. */
+function DayMoodSheet({ day, onClose }: { day: string | null; onClose(): void }) {
+  const c = useTheme();
+  const { t, repo, fs, changed } = useApp();
+  const [mood, setMood] = useState<Mood | null>(null);
+  const [word, setWord] = useState('');
+  useEffect(() => {
+    if (!day) return;
+    const dm = repo.dayMood(day);
+    setMood(dm.mood);
+    setWord(dm.word ?? '');
+  }, [day]);
+  if (!day) return null;
+  const save = async (m: Mood | null, w?: string) => {
+    await writeSidecars(fs, repo.setDayMood(day, m, w));
+    changed();
+  };
+  const close = async () => {
+    if (word.trim() !== (repo.dayMood(day).word ?? '')) await save(mood, word);
+    onClose();
+  };
+  return (
+    <Sheet visible onClose={close}>
+      <Txt v="heading" style={{ marginBottom: space.md }}>
+        {t('save.howWasToday')}
+      </Txt>
+      <MoodPicker
+        value={mood}
+        onChange={(m) => {
+          setMood(m);
+          save(m);
+        }}
+      />
+      <TextInput
+        value={word}
+        onChangeText={setWord}
+        placeholder={t('save.oneWord')}
+        placeholderTextColor={c.faint}
+        maxLength={40}
+        returnKeyType="done"
+        style={{ marginTop: space.lg, fontSize: 16, color: c.ink, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: c.line }}
+      />
+      <View style={{ alignItems: 'flex-end', marginTop: space.xl }}>
+        <Button label={t('save.finish')} onPress={close} />
+      </View>
+    </Sheet>
   );
 }
 
@@ -369,11 +425,15 @@ function SaveSheet({ rec, onClose }: { rec: Recording | null; onClose(): void })
   const [placeState, setPlaceState] = useState<'idle' | 'locating' | 'done' | 'denied' | 'unavailable'>('idle');
   const [placeName, setPlaceName] = useState<string | null>(null);
   const isNew = rec ? Date.now() - rec.updatedAt < 60_000 : false;
+  // Mood is per day: only ask when today doesn't have one yet.
+  const [askMood, setAskMood] = useState(true);
 
   useEffect(() => {
     if (!rec) return;
-    setMood(rec.mood);
-    setWord(rec.moodWord ?? '');
+    const dm = repo.dayMood(rec.day);
+    setAskMood(!dm.mood && !dm.word);
+    setMood(dm.mood);
+    setWord(dm.word ?? '');
     setPlaceName(rec.place?.name ?? null);
     const def = repo.getSetting('locationDefault') === 'on';
     const on = !!rec.place || (isNew && def);
@@ -414,7 +474,7 @@ function SaveSheet({ rec, onClose }: { rec: Recording | null; onClose(): void })
 
   const close = async () => {
     const w = word.trim();
-    if (w !== (rec.moodWord ?? '')) await persist(repo.setMood(rec.id, mood, w));
+    if (askMood && w !== (repo.dayMood(rec.day).word ?? '')) await persist(repo.setDayMood(rec.day, mood, w));
     onClose();
   };
 
@@ -449,25 +509,36 @@ function SaveSheet({ rec, onClose }: { rec: Recording | null; onClose(): void })
         </Txt>
       )}
       <MiniPlayer rec={rec} />
-      <Txt v="heading" style={{ marginTop: space.xl, marginBottom: space.md }}>
-        {t('save.howWasToday')}
-      </Txt>
-      <MoodPicker
-        value={mood}
-        onChange={async (m) => {
-          setMood(m);
-          await persist(repo.setMood(rec.id, m));
-        }}
-      />
-      <TextInput
-        value={word}
-        onChangeText={setWord}
-        placeholder={t('save.oneWord')}
-        placeholderTextColor={c.faint}
-        maxLength={40}
-        returnKeyType="done"
-        style={{ marginTop: space.lg, fontSize: 16, color: c.ink, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: c.line }}
-      />
+      {askMood ? (
+        <>
+          <Txt v="heading" style={{ marginTop: space.xl, marginBottom: space.md }}>
+            {t('save.howWasToday')}
+          </Txt>
+          <MoodPicker
+            value={mood}
+            onChange={async (m) => {
+              setMood(m);
+              await persist(repo.setDayMood(rec.day, m));
+            }}
+          />
+          <TextInput
+            value={word}
+            onChangeText={setWord}
+            placeholder={t('save.oneWord')}
+            placeholderTextColor={c.faint}
+            maxLength={40}
+            returnKeyType="done"
+            style={{ marginTop: space.lg, fontSize: 16, color: c.ink, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: c.line }}
+          />
+        </>
+      ) : (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: space.lg }}>
+          {mood ? <MoodDot color={c.mood[mood]} size={9} /> : null}
+          <Txt v="caption" color={c.sub}>
+            {t('save.moodKept', { mood: [mood ? t(`mood.${mood}`) : null, word || null].filter(Boolean).join(' · ') })}
+          </Txt>
+        </View>
+      )}
       <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: space.lg }}>
         <View style={{ flex: 1 }}>
           <Txt v="body">{t('save.addPlace')}</Txt>

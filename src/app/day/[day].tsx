@@ -75,8 +75,8 @@ export default function Day() {
             <Txt v="heading" style={{ marginTop: space.xxl, marginBottom: space.md }}>
               {t('day.editMood')}
             </Txt>
-            <MoodPicker value={moodRec!.mood} onChange={(m) => persist(mains.flatMap((r) => repo.setMood(r.id, m)))} size={34} />
-            <MoodWord key={day} rec={moodRec!} onSave={(w) => persist(mains.flatMap((r) => repo.setMood(r.id, moodRec!.mood, w)))} />
+            <MoodPicker value={moodRec!.mood} onChange={(m) => persist(repo.setDayMood(day, m))} size={34} />
+            <MoodWord key={day} rec={moodRec!} onSave={(w) => persist(repo.setDayMood(day, moodRec!.mood, w))} />
 
             {alts.length > 0 && (
               <View style={{ marginTop: space.xxl }}>

@@ -132,6 +132,38 @@ describe('up to three recordings a day, nothing lost', () => {
   });
 });
 
+describe('mood belongs to the day', () => {
+  it('is set once for the whole day, and later recordings join it', () => {
+    const { repo, now } = setup();
+    const a = rec('2026-12-15');
+    const b = rec('2026-12-15');
+    repo.addAsMain(a);
+    repo.addAsMain(b);
+    now.t += 1000;
+    repo.setDayMood('2026-12-15', 4, '晴朗');
+    expect(repo.mains('2026-12-15').map((r) => [r.mood, r.moodWord])).toEqual([
+      [4, '晴朗'],
+      [4, '晴朗'],
+    ]);
+    const c = rec('2026-12-15');
+    repo.addAsMain(c);
+    expect(repo.get(c.id)).toMatchObject({ mood: 4, moodWord: '晴朗' });
+    expect(repo.dayMood('2026-12-15')).toEqual({ mood: 4, word: '晴朗' });
+  });
+
+  it('older days where recordings disagree keep their data; the latest choice is the day mood', () => {
+    const { repo, now } = setup();
+    const a = rec('2026-12-14', { mood: 1 });
+    const b = rec('2026-12-14', { mood: 5 });
+    repo.addAsMain(a);
+    now.t += 1000;
+    repo.addAsMain(b);
+    expect(repo.get(a.id)!.mood).toBe(1);
+    expect(repo.dayMood('2026-12-14').mood).toBe(5);
+    expect(repo.summaries('2026-12-14', '2026-12-14')[0].mood).toBe(5);
+  });
+});
+
 describe('merge from elsewhere', () => {
   it('never overwrites: joins the day if there is room, otherwise kept as an alternate', () => {
     const { repo } = setup();

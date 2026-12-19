@@ -8,6 +8,7 @@ const en: Strings = {
     settings: 'Settings',
   },
   today: {
+    addMood: 'How was today?',
     clipN: 'Part {{n}}',
     headlineSome_one: 'Today you left\n{{count}} recording',
     headlineSome_other: 'Today you left\n{{count}} recordings',
@@ -60,6 +61,7 @@ const en: Strings = {
     longRecording: 'Take your time. There’s no limit.',
   },
   save: {
+    moodKept: 'Using today’s mood: {{mood}}',
     saved: 'Saved',
     howWasToday: 'How was today?',
     optional: 'Optional',

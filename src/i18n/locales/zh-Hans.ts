@@ -6,6 +6,7 @@ const zhHans = {
     settings: '设置',
   },
   today: {
+    addMood: '今天心情如何？',
     clipN: '第 {{n}} 段',
     headlineSome_one: '今天已经留下\n{{count}} 段声音',
     headlineSome_other: '今天已经留下\n{{count}} 段声音',
@@ -57,6 +58,7 @@ const zhHans = {
     longRecording: '慢慢说，不限时长',
   },
   save: {
+    moodKept: '沿用今天的心情：{{mood}}',
     saved: '已保存',
     howWasToday: '今天感觉怎么样？',
     optional: '可不选',

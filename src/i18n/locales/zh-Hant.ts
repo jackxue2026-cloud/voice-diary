@@ -8,6 +8,7 @@ const zhHant: Strings = {
     settings: '設定',
   },
   today: {
+    addMood: '今天心情如何？',
     clipN: '第 {{n}} 段',
     headlineSome_one: '今天已經留下\n{{count}} 段聲音',
     headlineSome_other: '今天已經留下\n{{count}} 段聲音',
@@ -59,6 +60,7 @@ const zhHant: Strings = {
     longRecording: '慢慢說，不限時長',
   },
   save: {
+    moodKept: '沿用今天的心情：{{mood}}',
     saved: '已保存',
     howWasToday: '今天感覺怎麼樣？',
     optional: '可不選',

@@ -243,7 +243,9 @@ export class Repo {
     let out: Recording | null = null;
     this.db.transaction(() => {
       const role: Role = this.mainCount(rec.day) < MAX_PER_DAY ? 'main' : 'alt';
-      this.insertRaw({ ...rec, peaks: rec.peaks ?? null, role, removedAt: null, updatedAt: now });
+      // A new recording joins the day's mood instead of asking again.
+      const day = rec.mood == null && rec.moodWord == null ? this.dayMood(rec.day) : { mood: rec.mood, word: rec.moodWord };
+      this.insertRaw({ ...rec, mood: day.mood, moodWord: day.word, peaks: rec.peaks ?? null, role, removedAt: null, updatedAt: now });
       out = this.get(rec.id);
     });
     return out ? [out] : [];
@@ -303,6 +305,29 @@ export class Repo {
       }
       this.setRole(id, 'main', null);
       changed.push(this.get(id)!);
+    });
+    return changed;
+  }
+
+  /**
+   * Mood belongs to the day, not to each recording. It is stored on every recording of the day
+   * (so backups and sidecars stay self-contained); the most recently set one wins for older data
+   * whose recordings disagree.
+   */
+  dayMood(day: DayKey): { mood: Mood | null; word: string | null } {
+    const r = this.db.get<{ mood: number | null; mood_word: string | null }>(
+      `SELECT mood, mood_word FROM recordings WHERE day = ? AND role = 'main' AND (mood IS NOT NULL OR mood_word IS NOT NULL)
+       ORDER BY updated_at DESC LIMIT 1`,
+      [day],
+    );
+    return { mood: (r?.mood as Mood | null) ?? null, word: r?.mood_word ?? null };
+  }
+
+  /** Set the day's mood (and optionally its word) on all of the day's recordings. */
+  setDayMood(day: DayKey, mood: Mood | null, word?: string | null): Changed {
+    const changed: Recording[] = [];
+    this.db.transaction(() => {
+      for (const r of this.mains(day)) changed.push(...this.setMood(r.id, mood, word));
     });
     return changed;
   }
