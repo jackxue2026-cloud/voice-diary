@@ -1,7 +1,7 @@
 import type { Strings } from './zh-Hans';
 
 const zhHant: Strings = {
-  appName: '留聲',
+  appName: '聲日記',
   tabs: {
     today: '今天',
     memories: '回顧',
@@ -166,7 +166,7 @@ const zhHant: Strings = {
     about: '關於',
     privacy: '隱私',
     privacyBody:
-      '你的聲音只在這支手機上。沒有帳號，沒有伺服器，沒有統計。留聲不會上傳任何資料。只有你主動匯出備份時，檔案才會離開這個 App。\n\n記錄地點時，系統可能會連網把座標轉換成城市名稱，這一步由 Apple 的系統服務完成。',
+      '你的聲音只在這支手機上。沒有帳號，沒有伺服器，沒有統計。聲日記不會上傳任何資料。只有你主動匯出備份時，檔案才會離開這個 App。\n\n記錄地點時，系統可能會連網把座標轉換成城市名稱，這一步由 Apple 的系統服務完成。',
     version: '版本 {{version}}',
     openSettings: '開啟系統設定',
   },
@@ -182,8 +182,8 @@ const zhHant: Strings = {
     pickFile: '選擇備份檔案',
     checking: '正在檢查備份…',
     notZip: '這不是有效的備份檔案。',
-    notBackup: '這個檔案不是留聲的備份。',
-    newerFormat: '這個備份來自較新版本的留聲，請先更新 App。',
+    notBackup: '這個檔案不是聲日記的備份。',
+    newerFormat: '這個備份來自較新版本的聲日記，請先更新 App。',
     corrupt: '備份檔案已損壞，無法讀取。',
     noSpace: '手機空間不足，還原需要約 {{size}}。',
     planTitle: '還原備份',
@@ -214,7 +214,7 @@ const zhHant: Strings = {
   permission: {
     micTitle: '需要麥克風權限',
     micBody: '錄音需要使用麥克風。聲音只保存在這支手機上。',
-    micDenied: '麥克風權限已關閉。請在系統設定中允許留聲使用麥克風。',
+    micDenied: '麥克風權限已關閉。請在系統設定中允許聲日記使用麥克風。',
   },
   common: {
     cancel: '取消',
@@ -228,7 +228,7 @@ const zhHant: Strings = {
     recovered_one: '找回了 {{count}} 段上次沒來得及保存的錄音',
     recovered_other: '找回了 {{count}} 段上次沒來得及保存的錄音',
     dbRebuilt: '資料索引已從錄音檔案重建，你的錄音都在。',
-    newerDb: '這些資料來自較新版本的留聲。請更新 App 後再開啟，以免資料受損。',
+    newerDb: '這些資料來自較新版本的聲日記。請更新 App 後再開啟，以免資料受損。',
   },
 };
 

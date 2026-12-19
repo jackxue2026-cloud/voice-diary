@@ -29,7 +29,7 @@
 
 ## 简体中文
 
-- **名称**（≤30）：留声 - 每天给自己留一段声音
+- **名称**（≤30）：声日记 - 每天给自己留一段声音
 - **副标题**（≤30）：私密的声音日记，只存在你的手机
 - **宣传文本**（≤170）：按住说话，松开保存。每天最多 3 段，回放时连成一整天。没有账号、不联网、不上传，你的声音只属于你。
 - **关键词**（≤100，逗号分隔）：声音日记,语音日记,录音,日记,每日,心情,回忆,私密,离线,时间胶囊,自言自语,备忘
@@ -38,7 +38,7 @@
 ```
 每天给自己留一段声音。十年后再听，会是另一种感觉。
 
-留声是一个私密的声音日记：
+声日记是一个私密的声音日记：
 · 按住说话，松开保存。录得长就上滑锁定，可以放下手机慢慢说。
 · 一天最多 3 段，早上、中午、睡前都行，回放时连成一整天。
 · 顺手记下心情和地点，月历上每天一个小圆点，一眼看出这个月过得怎样。
@@ -55,7 +55,7 @@
 
 ## 繁體中文
 
-- **名稱**：留聲 - 每天給自己留一段聲音
+- **名稱**：聲日記 - 每天給自己留一段聲音
 - **副標題**：私密的聲音日記，只存在你的手機
 - **宣傳文字**：按住說話，放開儲存。每天最多 3 段，回放時連成一整天。沒有帳號、不連網、不上傳，你的聲音只屬於你。
 - **關鍵字**：聲音日記,語音日記,錄音,日記,每日,心情,回憶,私密,離線,時間膠囊,自言自語,備忘
@@ -64,7 +64,7 @@
 ```
 每天給自己留一段聲音。十年後再聽，會是另一種感覺。
 
-留聲是一個私密的聲音日記：
+聲日記是一個私密的聲音日記：
 · 按住說話，放開儲存。錄得長就上滑鎖定，可以放下手機慢慢說。
 · 一天最多 3 段，早上、中午、睡前都行，回放時連成一整天。
 · 順手記下心情和地點，月曆上每天一個小圓點，一眼看出這個月過得怎樣。
@@ -81,7 +81,7 @@
 
 ## English
 
-- **Name**: Echoday: Daily Voice Diary
+- **Name**: Voice Diary - Private Journal
 - **Subtitle**: A private voice journal
 - **Promotional text**: Hold to talk, let go to save. Up to three recordings a day, played back as one. No account, no cloud, no tracking. Your voice stays on your phone.
 - **Keywords**: voice,diary,journal,audio,daily,mood,memories,private,offline,recorder,time capsule,reflection
@@ -90,7 +90,7 @@
 ```
 Leave yourself a few words every day. Hear them again in ten years.
 
-Echoday is a private voice diary:
+Voice Diary is a private voice diary:
 · Hold to talk, let go to save. Slide up to lock for longer thoughts.
 · Up to three recordings a day, played back together as one day.
 · Add a mood and a place if you like. A calendar dot for every day shows how your month went.
@@ -108,7 +108,7 @@ Available in Simplified Chinese, Traditional Chinese and English.
 ## 审核备注（App Review Notes）
 
 ```
-Echoday is a fully offline voice diary. There is no login and no server.
+Voice Diary is a fully offline voice diary. There is no login and no server.
 To test: on the Today tab, press and hold the red button, speak, then release to save.
 Slide up while holding to lock recording. Up to three recordings per day.
 Location is optional and only requested when the user turns on "Save location" for a recording.

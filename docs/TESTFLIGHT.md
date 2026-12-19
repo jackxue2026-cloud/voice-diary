@@ -8,7 +8,7 @@
 ## 2. 在 App Store Connect 创建 App
 [App Store Connect](https://appstoreconnect.apple.com) → App → “+” → 新建 App
 - 平台：iOS
-- 名称：留声（之后可改）
+- 名称：声日记
 - 主要语言：简体中文
 - 套装 ID（Bundle ID）：`app.echoday.diary`
   如果列表里没有，先到 [Identifiers](https://developer.apple.com/account/resources/identifiers/list) 新建一个 App ID，填这个值。

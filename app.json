@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Echoday",
+    "name": "Voice Diary",
     "slug": "echoday",
     "scheme": "echoday",
     "version": "1.0.0",
@@ -16,8 +16,8 @@
         "usesNonExemptEncryption": false
       },
       "infoPlist": {
-        "NSMicrophoneUsageDescription": "Echoday records your daily voice diary. Recordings stay on this iPhone.",
-        "NSLocationWhenInUseUsageDescription": "If you choose, Echoday notes the city where you recorded. It stays on this iPhone.",
+        "NSMicrophoneUsageDescription": "Voice Diary records your daily voice notes. Recordings stay on this iPhone.",
+        "NSLocationWhenInUseUsageDescription": "If you choose, Voice Diary notes the city where you recorded. It stays on this iPhone.",
         "CFBundleAllowMixedLocalizations": true,
         "CFBundleDevelopmentRegion": "en",
         "UIBackgroundModes": [
@@ -85,7 +85,7 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "Echoday records your daily voice diary. Recordings stay on this iPhone.",
+          "microphonePermission": "Voice Diary records your daily voice notes. Recordings stay on this iPhone.",
           "enableBackgroundRecording": true,
           "enableBackgroundPlayback": true
         }
@@ -97,7 +97,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "If you choose, Echoday notes the city where you recorded. It stays on this iPhone.",
+          "locationWhenInUsePermission": "If you choose, Voice Diary notes the city where you recorded. It stays on this iPhone.",
           "isIosBackgroundLocationEnabled": false,
           "isAndroidBackgroundLocationEnabled": false,
           "motionUsagePermission": false

@@ -1,6 +1,6 @@
 {
-  "CFBundleDisplayName": "留聲",
-  "CFBundleName": "留聲",
-  "NSMicrophoneUsageDescription": "留聲用麥克風錄下你每天的聲音，錄音只保存在這支 iPhone 上。",
-  "NSLocationWhenInUseUsageDescription": "如果你願意，留聲會記下錄音時所在的城市，地點只保存在這支 iPhone 上。"
+  "CFBundleDisplayName": "聲日記",
+  "CFBundleName": "聲日記",
+  "NSMicrophoneUsageDescription": "聲日記用麥克風錄下你每天的聲音，錄音只保存在這支 iPhone 上。",
+  "NSLocationWhenInUseUsageDescription": "如果你願意，聲日記會記下錄音時所在的城市，地點只保存在這支 iPhone 上。"
 }

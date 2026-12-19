@@ -1,6 +1,6 @@
 {
-  "CFBundleDisplayName": "Echoday",
-  "CFBundleName": "Echoday",
-  "NSMicrophoneUsageDescription": "Echoday records your daily voice diary. Recordings stay on this iPhone.",
-  "NSLocationWhenInUseUsageDescription": "If you choose, Echoday notes the city where you recorded. It stays on this iPhone."
+  "CFBundleDisplayName": "Voice Diary",
+  "CFBundleName": "Voice Diary",
+  "NSMicrophoneUsageDescription": "Voice Diary records your daily voice notes. Recordings stay on this iPhone.",
+  "NSLocationWhenInUseUsageDescription": "If you choose, Voice Diary notes the city where you recorded. It stays on this iPhone."
 }

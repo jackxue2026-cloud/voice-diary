@@ -1,7 +1,7 @@
 import type { Strings } from './zh-Hans';
 
 const en: Strings = {
-  appName: 'Echoday',
+  appName: 'Voice Diary',
   tabs: {
     today: 'Today',
     memories: 'Look Back',
@@ -167,7 +167,7 @@ const en: Strings = {
     about: 'About',
     privacy: 'Privacy',
     privacyBody:
-      'Your voice stays on this phone. No account, no server, no analytics. Echoday never uploads anything. Files only leave the app when you export a backup yourself.\n\nWhen you add a place, the system may go online to turn coordinates into a city name. Apple’s system service does this.',
+      'Your voice stays on this phone. No account, no server, no analytics. Voice Diary never uploads anything. Files only leave the app when you export a backup yourself.\n\nWhen you add a place, the system may go online to turn coordinates into a city name. Apple’s system service does this.',
     version: 'Version {{version}}',
     openSettings: 'Open Settings',
   },
@@ -183,8 +183,8 @@ const en: Strings = {
     pickFile: 'Choose backup file',
     checking: 'Checking backup…',
     notZip: 'This isn’t a valid backup file.',
-    notBackup: 'This file isn’t an Echoday backup.',
-    newerFormat: 'This backup is from a newer version of Echoday. Please update the app first.',
+    notBackup: 'This file isn’t a Voice Diary backup.',
+    newerFormat: 'This backup is from a newer version of Voice Diary. Please update the app first.',
     corrupt: 'The backup file is damaged and can’t be read.',
     noSpace: 'Not enough space. Restoring needs about {{size}}.',
     planTitle: 'Restore backup',
@@ -215,7 +215,7 @@ const en: Strings = {
   permission: {
     micTitle: 'Microphone access needed',
     micBody: 'Recording needs the microphone. Your voice stays on this phone.',
-    micDenied: 'Microphone access is off. Please allow Echoday to use the microphone in Settings.',
+    micDenied: 'Microphone access is off. Please allow Voice Diary to use the microphone in Settings.',
   },
   common: {
     cancel: 'Cancel',
@@ -229,7 +229,7 @@ const en: Strings = {
     recovered_one: 'Recovered {{count}} recording that wasn’t saved last time',
     recovered_other: 'Recovered {{count}} recordings that weren’t saved last time',
     dbRebuilt: 'The index was rebuilt from your recording files. All your recordings are here.',
-    newerDb: 'This data is from a newer version of Echoday. Please update the app before opening it, to keep your data safe.',
+    newerDb: 'This data is from a newer version of Voice Diary. Please update the app before opening it, to keep your data safe.',
   },
 };
 

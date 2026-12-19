@@ -1,5 +1,5 @@
 const zhHans = {
-  appName: '留声',
+  appName: '声日记',
   tabs: {
     today: '今天',
     memories: '回顾',
@@ -164,7 +164,7 @@ const zhHans = {
     about: '关于',
     privacy: '隐私',
     privacyBody:
-      '你的声音只在这台手机上。没有账号，没有服务器，没有统计。留声不会上传任何数据。只有你主动导出备份时，文件才会离开这个 App。\n\n记录地点时，系统可能会联网把坐标转换成城市名称，这一步由 Apple 的系统服务完成。',
+      '你的声音只在这台手机上。没有账号，没有服务器，没有统计。声日记不会上传任何数据。只有你主动导出备份时，文件才会离开这个 App。\n\n记录地点时，系统可能会联网把坐标转换成城市名称，这一步由 Apple 的系统服务完成。',
     version: '版本 {{version}}',
     openSettings: '打开系统设置',
   },
@@ -180,8 +180,8 @@ const zhHans = {
     pickFile: '选择备份文件',
     checking: '正在检查备份…',
     notZip: '这不是一个有效的备份文件。',
-    notBackup: '这个文件不是留声的备份。',
-    newerFormat: '这个备份来自更新版本的留声，请先更新 App。',
+    notBackup: '这个文件不是声日记的备份。',
+    newerFormat: '这个备份来自更新版本的声日记，请先更新 App。',
     corrupt: '备份文件已损坏，无法读取。',
     noSpace: '手机空间不足，恢复需要约 {{size}}。',
     planTitle: '恢复备份',
@@ -212,7 +212,7 @@ const zhHans = {
   permission: {
     micTitle: '需要麦克风权限',
     micBody: '录音需要使用麦克风。声音只保存在这台手机上。',
-    micDenied: '麦克风权限被关闭了。请在系统设置中允许留声使用麦克风。',
+    micDenied: '麦克风权限被关闭了。请在系统设置中允许声日记使用麦克风。',
   },
   common: {
     cancel: '取消',
@@ -226,7 +226,7 @@ const zhHans = {
     recovered_one: '找回了 {{count}} 段上次没来得及保存的录音',
     recovered_other: '找回了 {{count}} 段上次没来得及保存的录音',
     dbRebuilt: '数据索引已从录音文件重建，你的录音都在。',
-    newerDb: '这些数据来自更新版本的留声。请更新 App 后再打开，以免数据受损。',
+    newerDb: '这些数据来自更新版本的声日记。请更新 App 后再打开，以免数据受损。',
   },
 };
 
