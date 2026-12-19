@@ -48,6 +48,22 @@ export default function Today() {
   const [saved, setSaved] = useState<Recording | null>(null);
   const [problem, setProblem] = useState<'denied' | 'nospace' | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+
+  /** Delete or redo one of today's parts. Both move it to Recently Deleted, so the slot frees up. */
+  const clipAction = (r: Recording, i: number, kind: 'redo' | 'remove') => {
+    Alert.alert(t(kind === 'redo' ? 'today.redoTitle' : 'today.removeTitle', { n: i + 1 }), t('today.trashBody'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t(kind === 'redo' ? 'today.redo' : 'today.remove'),
+        style: 'destructive',
+        onPress: async () => {
+          await writeSidecars(fs, repo.remove(r.id));
+          changed();
+          if (kind === 'redo') setToast(t('today.redoReady'));
+        },
+      },
+    ]);
+  };
   const [holding, setHolding] = useState(false);
   const [locked, setLocked] = useState(false);
   const [cancelArmed, setCancelArmed] = useState(false);
@@ -241,7 +257,14 @@ export default function Today() {
                     <Txt v="small" style={{ fontWeight: '600' }}>
                       {t('today.clipN', { n: i + 1 })} · <Txt v="small" color={c.sub}>{fmt.time(r.createdAt, r.utcOffset)}</Txt>
                     </Txt>
-
+                    <View style={{ flexDirection: 'row', gap: 4, marginTop: -6, marginRight: -6 }}>
+                      <Tap onPress={() => clipAction(r, i, 'redo')} accessibilityRole="button" accessibilityLabel={`${t('today.redo')} ${t('today.clipN', { n: i + 1 })}`} style={{ paddingVertical: 6, paddingHorizontal: 8 }}>
+                        <Txt v="small" color={c.ink} style={{ fontWeight: '500' }}>{t('today.redo')}</Txt>
+                      </Tap>
+                      <Tap onPress={() => clipAction(r, i, 'remove')} accessibilityRole="button" accessibilityLabel={`${t('today.remove')} ${t('today.clipN', { n: i + 1 })}`} style={{ paddingVertical: 6, paddingHorizontal: 8 }}>
+                        <Txt v="small" color={c.danger}>{t('today.remove')}</Txt>
+                      </Tap>
+                    </View>
                   </View>
                 }
               />
@@ -348,7 +371,7 @@ export default function Today() {
         </Tap>
       )}
 
-      <SaveSheet rec={saved} onClose={() => setSaved(null)} />
+      <SaveSheet rec={saved} onClose={(msg) => { setSaved(null); if (msg) setToast(msg); }} />
       <DayMoodSheet day={moodSheet ? targetDay : null} onClose={() => setMoodSheet(false)} />
       <Toast text={toast ?? notice} onDone={() => (toast ? setToast(null) : setNotice(null))} />
     </View>
@@ -416,7 +439,7 @@ function RoundButton({ label, onPress, children }: { label: string; onPress(): v
 }
 
 /** After saving: optional mood, word and place. Everything is already saved; this only adds detail. */
-function SaveSheet({ rec, onClose }: { rec: Recording | null; onClose(): void }) {
+function SaveSheet({ rec, onClose }: { rec: Recording | null; onClose(msg?: string): void }) {
   const c = useTheme();
   const { t, repo, fs, changed } = useApp();
   const [mood, setMood] = useState<Mood | null>(null);
@@ -478,18 +501,10 @@ function SaveSheet({ rec, onClose }: { rec: Recording | null; onClose(): void })
     onClose();
   };
 
-  const discard = () => {
-    Alert.alert(t('save.discardTitle'), t('save.discardBody'), [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('save.discard'),
-        style: 'destructive',
-        onPress: async () => {
-          await persist(repo.discardTake(rec.id));
-          onClose();
-        },
-      },
-    ]);
+  /** Just recorded and not happy with it: drop it (to Recently Deleted) and go straight back to the button. */
+  const redo = async () => {
+    await persist(repo.discardTake(rec.id));
+    onClose(t('today.redoReady'));
   };
 
   const placeText =
@@ -550,7 +565,7 @@ function SaveSheet({ rec, onClose }: { rec: Recording | null; onClose(): void })
       </View>
       {placeState === 'denied' && <TextButton label={t('settings.openSettings')} onPress={() => Linking.openSettings()} />}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: space.xl }}>
-        {isNew ? <TextButton label={t('save.discard')} onPress={discard} color={c.danger} /> : <View />}
+        {isNew ? <Button kind="quiet" label={t('save.redo')} onPress={redo} /> : <View />}
         <Button label={t('save.finish')} onPress={close} />
       </View>
     </Sheet>
