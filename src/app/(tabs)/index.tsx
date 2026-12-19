@@ -15,7 +15,7 @@ import { Paths } from 'expo-file-system';
 import { setImmersive } from '../../ui/chrome';
 import { CloseIcon, PauseIcon, MicIcon } from '../../ui/icons';
 import { Button, MoodDot, Sheet, Tap, TextButton, Toast, Txt } from '../../ui/kit';
-import { HOLD_BOX, HOLD_SIZE, HoldButton, LiveDot, MiniPlayer, MoodPicker, type HoldMode } from '../../ui/parts';
+import { HOLD_BOX, HOLD_SIZE, HoldButton, LiveDot, MiniPlayer, MoodPicker, SwipeRow, type HoldMode } from '../../ui/parts';
 import { DARK, radius, space, useTheme } from '../../ui/theme';
 
 /** Re-evaluate "today" when the app comes back or the clock crosses midnight. */
@@ -49,20 +49,11 @@ export default function Today() {
   const [problem, setProblem] = useState<'denied' | 'nospace' | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
-  /** Delete or redo one of today's parts. Both move it to Recently Deleted, so the slot frees up. */
-  const clipAction = (r: Recording, i: number, kind: 'redo' | 'remove') => {
-    Alert.alert(t(kind === 'redo' ? 'today.redoTitle' : 'today.removeTitle', { n: i + 1 }), t('today.trashBody'), [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t(kind === 'redo' ? 'today.redo' : 'today.remove'),
-        style: 'destructive',
-        onPress: async () => {
-          await writeSidecars(fs, repo.remove(r.id));
-          changed();
-          if (kind === 'redo') setToast(t('today.redoReady'));
-        },
-      },
-    ]);
+  /** Swipe-to-delete, like Voice Memos: no confirmation, it goes to Recently Deleted. */
+  const removeClip = async (r: Recording) => {
+    await writeSidecars(fs, repo.remove(r.id));
+    changed();
+    setToast(t('today.deleted'));
   };
   const [holding, setHolding] = useState(false);
   const [locked, setLocked] = useState(false);
@@ -247,28 +238,28 @@ export default function Today() {
 
       {/* today's recordings so far */}
       {!active && todays.length > 0 && (
-        <View style={{ marginHorizontal: space.lg, marginTop: space.lg, backgroundColor: c.surface, borderRadius: radius.lg, paddingHorizontal: 16, paddingVertical: 4 }}>
+        <View style={{ marginHorizontal: space.lg, marginTop: space.lg, backgroundColor: c.surface, borderRadius: radius.lg, overflow: 'hidden' }}>
           {todays.map((r, i) => (
-            <View key={r.id} style={{ paddingVertical: 8, borderTopWidth: i ? StyleSheet.hairlineWidth : 0, borderTopColor: c.line }}>
-              <MiniPlayer
-                rec={r}
-                header={
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                    <Txt v="small" style={{ fontWeight: '600' }}>
-                      {t('today.clipN', { n: i + 1 })} · <Txt v="small" color={c.sub}>{fmt.time(r.createdAt, r.utcOffset)}</Txt>
-                    </Txt>
-                    <View style={{ flexDirection: 'row', gap: 4, marginTop: -6, marginRight: -6 }}>
-                      <Tap onPress={() => clipAction(r, i, 'redo')} accessibilityRole="button" accessibilityLabel={`${t('today.redo')} ${t('today.clipN', { n: i + 1 })}`} style={{ paddingVertical: 6, paddingHorizontal: 8 }}>
-                        <Txt v="small" color={c.ink} style={{ fontWeight: '500' }}>{t('today.redo')}</Txt>
-                      </Tap>
-                      <Tap onPress={() => clipAction(r, i, 'remove')} accessibilityRole="button" accessibilityLabel={`${t('today.remove')} ${t('today.clipN', { n: i + 1 })}`} style={{ paddingVertical: 6, paddingHorizontal: 8 }}>
-                        <Txt v="small" color={c.danger}>{t('today.remove')}</Txt>
-                      </Tap>
+            <SwipeRow key={r.id} bg={c.surface} onDelete={() => removeClip(r)} deleteLabel={t('today.remove')}>
+              <View style={{ paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: i ? StyleSheet.hairlineWidth : 0, borderTopColor: c.line }}>
+                <MiniPlayer
+                  rec={r}
+                  scrub={false}
+                  header={
+                    <View
+                      accessible
+                      accessibilityLabel={`${t('today.clipN', { n: i + 1 })} ${fmt.time(r.createdAt, r.utcOffset)}`}
+                      accessibilityActions={[{ name: 'delete', label: t('today.remove') }]}
+                      onAccessibilityAction={(e) => e.nativeEvent.actionName === 'delete' && removeClip(r)}
+                    >
+                      <Txt v="small" style={{ fontWeight: '600' }}>
+                        {t('today.clipN', { n: i + 1 })} · <Txt v="small" color={c.sub}>{fmt.time(r.createdAt, r.utcOffset)}</Txt>
+                      </Txt>
                     </View>
-                  </View>
-                }
-              />
-            </View>
+                  }
+                />
+              </View>
+            </SwipeRow>
           ))}
         </View>
       )}

@@ -41,7 +41,7 @@ export default function Day() {
   return (
     <Screen>
       <View style={{ height: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.sm }}>
-        <Tap onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} accessibilityRole="button" accessibilityLabel={t('common.back')} style={{ padding: 8 }}>
+        <Tap onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} accessibilityRole="button" accessibilityLabel={t('common.back')} style={{ padding: 10 }}>
           <BackIcon color={c.ink} />
         </Tap>
         <View style={{ flexDirection: 'row' }}>

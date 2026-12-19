@@ -461,7 +461,9 @@ export function WaveScrubber({
   barWidth = 3.4,
   playhead = true,
   onScrub,
+  interactive = true,
 }: {
+  interactive?: boolean;
   recs: Recording[];
   position: number;
   duration: number;
@@ -550,9 +552,9 @@ export function WaveScrubber({
         setW(e.nativeEvent.layout.width);
         box.current?.measureInWindow((lx: number) => (left.current = lx));
       }}
-      {...responder.panHandlers}
-      accessible
-      accessibilityRole="adjustable"
+      {...(interactive ? responder.panHandlers : {})}
+      accessible={interactive}
+      accessibilityRole={interactive ? 'adjustable' : undefined}
       accessibilityLabel={t('player.seek')}
       accessibilityValue={{ text: `${fmt.duration(position)} / ${fmt.duration(duration)}` }}
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
@@ -641,7 +643,7 @@ export function Player({ recs, onActive }: { recs: Recording[]; onActive?(i: num
 }
 
 /** Card-sized player: mini waveform you can drag, plus a round play button. */
-export function MiniPlayer({ rec, recs, header, footer }: { rec?: Recording; recs?: Recording[]; header?: ReactNode; footer?: ReactNode }) {
+export function MiniPlayer({ rec, recs, header, footer, scrub = true }: { rec?: Recording; recs?: Recording[]; header?: ReactNode; footer?: ReactNode; scrub?: boolean }) {
   const c = useTheme();
   const { t } = useApp();
   const list = recs ?? (rec ? [rec] : []);
@@ -656,12 +658,69 @@ export function MiniPlayer({ rec, recs, header, footer }: { rec?: Recording; rec
           </Txt>
         ) : (
           <View style={{ marginVertical: 8 }}>
-            <WaveScrubber recs={list} position={p.position} duration={p.duration} onSeek={p.seek} height={26} bars={34} barWidth={3} playhead={false} />
+            <WaveScrubber recs={list} position={p.position} duration={p.duration} onSeek={p.seek} height={26} bars={34} barWidth={3} playhead={false} interactive={scrub} />
           </View>
         )}
         {footer}
       </View>
       <PlayButton playing={p.playing} onPress={p.toggle} size={44} />
+    </View>
+  );
+}
+
+/**
+ * iOS-style list row: swipe left to reveal Delete, swipe all the way to delete at once.
+ * Tapping an open row closes it.
+ */
+export function SwipeRow({ children, onDelete, deleteLabel, bg }: { children: ReactNode; onDelete(): void; deleteLabel: string; bg: string }) {
+  const c = useTheme();
+  const ACTION = 84;
+  const x = useRef(new Animated.Value(0)).current;
+  // The red layer only exists while the row is moved, so it never bleeds through rounded corners at rest.
+  const [shown, setShown] = useState(false);
+  const st = useRef({ open: false, w: 1, onDelete, setShown });
+  st.current.onDelete = onDelete;
+  const snap = (to: number) => {
+    st.current.open = to !== 0;
+    Animated.spring(x, { toValue: to, useNativeDriver: true, bounciness: 0, speed: 22 }).start(() => to === 0 && st.current.setShown(false));
+  };
+  const fire = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    Animated.timing(x, { toValue: -st.current.w, duration: 180, easing: Easing.out(Easing.quad), useNativeDriver: true }).start(() => {
+      st.current.open = false;
+      x.setValue(0);
+      st.current.setShown(false);
+      st.current.onDelete();
+    });
+  };
+  const pr = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponderCapture: () => st.current.open,
+      onMoveShouldSetPanResponderCapture: (_, g) => Math.abs(g.dx) > 10 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: () => st.current.setShown(true),
+      onPanResponderMove: (_, g) => x.setValue(Math.min(0, (st.current.open ? -ACTION : 0) + g.dx)),
+      onPanResponderRelease: (_, g) => {
+        const v = (st.current.open ? -ACTION : 0) + g.dx;
+        if (st.current.open && Math.abs(g.dx) < 6) return snap(0);
+        if (v < -st.current.w * 0.55) return fire();
+        snap(v < -ACTION / 2 || g.vx < -0.4 ? -ACTION : 0);
+      },
+      onPanResponderTerminate: () => snap(st.current.open ? -ACTION : 0),
+    }),
+  ).current;
+  return (
+    <View onLayout={(e) => (st.current.w = e.nativeEvent.layout.width)} style={{ overflow: 'hidden' }}>
+      {shown && <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: c.danger, alignItems: 'flex-end', justifyContent: 'center' }]}>
+        <Tap onPress={fire} accessibilityRole="button" accessibilityLabel={deleteLabel} style={{ width: ACTION, height: '100%', alignItems: 'center', justifyContent: 'center' }}>
+          <Txt v="label" color="#FFFFFF" style={{ fontWeight: '600' }}>
+            {deleteLabel}
+          </Txt>
+        </Tap>
+      </Animated.View>}
+      <Animated.View {...pr.panHandlers} style={{ backgroundColor: bg, transform: [{ translateX: x }] }}>
+        {children}
+      </Animated.View>
     </View>
   );
 }

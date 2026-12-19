@@ -90,7 +90,7 @@ export default function Memories() {
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingTop: space.md }}>
         <Txt v="large">{t('memories.title')}</Txt>
         {stats.days > 1 && (
-          <Tap onPress={random} accessibilityRole="button" accessibilityLabel={t('memories.randomDay')} style={{ padding: 6, marginBottom: 2 }}>
+          <Tap onPress={random} accessibilityRole="button" accessibilityLabel={t('memories.randomDay')} style={{ padding: 10, marginBottom: -2 }}>
             <ShuffleIcon color={c.ink} />
           </Tap>
         )}
@@ -173,10 +173,10 @@ export default function Memories() {
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: space.xl, marginBottom: space.md }}>
             <Txt v="title" style={{ fontSize: 19 }}>{fmt.month(ym.y, ym.m)}</Txt>
             <View style={{ flexDirection: 'row' }}>
-              <Tap onPress={() => go(-1)} accessibilityLabel="‹" style={{ padding: 8 }}>
+              <Tap onPress={() => go(-1)} accessibilityLabel="‹" style={{ padding: 10 }}>
                 <ChevronIcon dir="left" color={c.ink} size={20} />
               </Tap>
-              <Tap onPress={() => go(1)} disabled={atThisMonth} accessibilityLabel="›" style={{ padding: 8 }}>
+              <Tap onPress={() => go(1)} disabled={atThisMonth} accessibilityLabel="›" style={{ padding: 10 }}>
                 <ChevronIcon color={atThisMonth ? c.faint : c.ink} size={20} />
               </Tap>
             </View>
