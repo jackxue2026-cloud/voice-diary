@@ -131,6 +131,7 @@ const zhHans = {
     play: '播放',
     pause: '暂停',
     speed: '{{rate}}×',
+    autoNext: '自动连播',
   },
   settings: {
     location: '记录地点',

@@ -134,6 +134,7 @@ const en: Strings = {
     play: 'Play',
     pause: 'Pause',
     speed: '{{rate}}×',
+    autoNext: 'Auto-play next',
   },
   settings: {
     location: 'Save location',

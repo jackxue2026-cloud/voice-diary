@@ -7,7 +7,7 @@ import type { Recording } from '../../core/model';
 import { useApp } from '../../platform/AppContext';
 import { Screen, Tap, TopBar, TextButton, Txt } from '../../ui/kit';
 import { ChevronIcon, MoodFace, PinIcon } from '../../ui/icons';
-import { MiniPlayer, MoodPicker, Player } from '../../ui/parts';
+import { MiniPlayer, MoodPicker, VoiceThread } from '../../ui/parts';
 import { radius, space, useTheme } from '../../ui/theme';
 
 export default function Day() {
@@ -20,7 +20,6 @@ export default function Day() {
   const main = mains[0] ?? null;
   // The day's mood is the one most recently chosen on any of its recordings; editing it here sets the whole day.
   const moodRec = [...mains].filter((m) => m.mood || m.moodWord).sort((a, b) => b.updatedAt - a.updatedAt)[0] ?? main;
-  const [active, setActive] = useState(0);
   const alts = versions.filter((v) => v.role === 'alt');
   const prev = useMemo(() => repo.adjacentDay(day, -1), [repo, day, dataVersion]);
   const next = useMemo(() => repo.adjacentDay(day, 1), [repo, day, dataVersion]);
@@ -69,8 +68,8 @@ export default function Day() {
         ) : (
           <>
             <Chips recs={mains} mood={moodRec} />
-            <View style={{ marginTop: 48 }}>
-              <Player key={mains.map((m) => m.id).join(',')} recs={mains} onActive={setActive} />
+            <View style={{ marginTop: space.xl }}>
+              <VoiceThread key={mains.map((m) => m.id).join(',')} recs={mains} controls actions={(r) => [{ label: t('today.remove'), color: c.danger, onPress: () => del(r) }]} />
             </View>
 
             <Txt v="heading" style={{ marginTop: space.xxl, marginBottom: space.md }}>
@@ -106,13 +105,6 @@ export default function Day() {
               </Tap>
             )}
 
-            <View style={{ alignItems: 'center', marginTop: space.xxl }}>
-              <TextButton
-                label={mains.length > 1 ? t('day.deleteClip', { n: Math.min(active, mains.length - 1) + 1 }) : t('day.delete')}
-                onPress={() => del(mains[Math.min(active, mains.length - 1)])}
-                color={c.danger}
-              />
-            </View>
           </>
         )}
       </ScrollView>

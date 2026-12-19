@@ -2,7 +2,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { claimPlayback, releasePlayback } from './playback';
 import type { Recording } from '../core/model';
-export function useRecordingPlayer(input: Recording | Recording[] | null) {
+export function useRecordingPlayer(input: Recording | Recording[] | null, opts?: { onEnded?(): void }) {
+  const onEnded = useRef(opts?.onEnded);
+  onEnded.current = opts?.onEnded;
   const recs = input == null ? [] : Array.isArray(input) ? input : [input];
   const d = recs.reduce((n, r) => n + r.durationMs, 0);
   const [playing, setPlaying] = useState(false);
@@ -21,7 +23,7 @@ export function useRecordingPlayer(input: Recording | Recording[] | null) {
   const [rate, setRate] = useState(1);
   useEffect(() => {
     if (!playing) return;
-    const id = setInterval(() => setPos((p) => (p + 100 * rate >= d ? (setPlaying(false), releasePlayback(handle), 0) : p + 100 * rate)), 100);
+    const id = setInterval(() => setPos((p) => (p + 100 * rate >= d ? (setPlaying(false), releasePlayback(handle), setTimeout(() => onEnded.current?.(), 0), 0) : p + 100 * rate)), 100);
     return () => clearInterval(id);
   }, [playing, rate, d]);
   const seek = async (ms: number) => setPos(Math.max(0, Math.min(d, ms)));
@@ -36,6 +38,7 @@ export function useRecordingPlayer(input: Recording | Recording[] | null) {
     toggle: () => (playing ? pause() : play()),
     seek,
     skip: (delta: number) => seek(pos + delta),
+    setRate,
     cycleRate: () => setRate((r) => (r === 1 ? 1.5 : r === 1.5 ? 0.75 : 1)),
   };
 }

@@ -133,6 +133,7 @@ const zhHant: Strings = {
     play: '播放',
     pause: '暫停',
     speed: '{{rate}}×',
+    autoNext: '自動連播',
   },
   settings: {
     location: '記錄地點',

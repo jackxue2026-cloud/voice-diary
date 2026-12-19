@@ -658,6 +658,205 @@ export function MiniPlayer({ rec, recs, header, footer, scrub = true }: { rec?: 
   );
 }
 
+/**
+ * One recorded part as a voice-message bubble (Telegram / WhatsApp style): tap ▶, bars turn red as
+ * it plays, drag the red dot (or anywhere on the bars) to jump; a time bubble follows the finger.
+ */
+export function VoiceBubble({ rec, rate = 1, playToken, onEnded }: { rec: Recording; rate?: number; playToken?: number; onEnded?(): void }) {
+  const c = useTheme();
+  const { t, fmt } = useApp();
+  const p = useRecordingPlayer(rec, { onEnded });
+  useEffect(() => p.setRate(rate), [rate]);
+  useEffect(() => {
+    if (playToken) p.play();
+  }, [playToken]);
+
+  const BAR = 3;
+  const GAP = 2;
+  const H = 30;
+  const [w, setW] = useState(0);
+  const [drag, setDrag] = useState<number | null>(null);
+  const n = w ? Math.max(8, Math.floor((w + GAP) / (BAR + GAP))) : 0;
+  const levels = useMemo(() => (n ? peaksFor(rec.peaks, rec.id, n) : []), [n, rec.id, rec.peaks]);
+  const dur = p.duration || rec.durationMs || 1;
+  const frac = drag ?? Math.min(1, p.position / dur);
+  const hot = p.playing || p.position > 50 || drag != null;
+
+  const left = useRef(0);
+  const box = useRef<{ measureInWindow(cb: (x: number) => void): void } | null>(null);
+  const st = useRef({ w, dur, p });
+  st.current = { w, dur, p };
+  const fracAt = (pageX: number) => Math.max(0, Math.min(1, (pageX - left.current) / Math.max(1, st.current.w)));
+  const pan = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: (e) => {
+        box.current?.measureInWindow((lx: number) => (left.current = lx));
+        setDrag(fracAt(e.nativeEvent.pageX));
+        Haptics.selectionAsync().catch(() => {});
+      },
+      onPanResponderMove: (e) => setDrag(fracAt(e.nativeEvent.pageX)),
+      onPanResponderRelease: (e) => {
+        st.current.p.seek(fracAt(e.nativeEvent.pageX) * st.current.dur);
+        setTimeout(() => setDrag(null), 200);
+      },
+      onPanResponderTerminate: () => setDrag(null),
+    }),
+  ).current;
+
+  const step = 5000;
+  const onA11y = (e: AccessibilityActionEvent) => {
+    if (e.nativeEvent.actionName === 'increment') p.seek(Math.min(dur, p.position + step));
+    if (e.nativeEvent.actionName === 'decrement') p.seek(Math.max(0, p.position - step));
+  };
+  const thumb = drag != null ? 18 : 12;
+  const shownMs = drag != null ? frac * dur : hot ? p.position : dur;
+
+  if (p.missing) {
+    return (
+      <View style={{ padding: 14, borderRadius: radius.lg, backgroundColor: c.surface }}>
+        <Txt v="caption" color={c.danger}>
+          {t('day.missingAudio')}
+        </Txt>
+      </View>
+    );
+  }
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingLeft: 10, paddingRight: 14, borderRadius: radius.lg, backgroundColor: hot ? `${c.rec}1F` : c.surface }}>
+      <Tap onPress={p.toggle} haptic accessibilityRole="button" accessibilityLabel={p.playing ? t('player.pause') : t('player.play')}>
+        <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: hot ? c.rec : c.ink }}>
+          {p.playing ? <PauseIcon color={hot ? '#FFFFFF' : c.bg} size={18} /> : <PlayIcon color={hot ? '#FFFFFF' : c.bg} size={18} />}
+        </View>
+      </Tap>
+      <View
+        ref={box as never}
+        onLayout={(e) => {
+          setW(e.nativeEvent.layout.width);
+          box.current?.measureInWindow((lx: number) => (left.current = lx));
+        }}
+        {...pan.panHandlers}
+        accessible
+        accessibilityRole="adjustable"
+        accessibilityLabel={t('player.seek')}
+        accessibilityValue={{ text: `${fmt.duration(p.position)} / ${fmt.duration(dur)}` }}
+        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+        onAccessibilityAction={onA11y}
+        style={{ flex: 1, height: H + 14, justifyContent: 'center' }}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: GAP, height: H }}>
+          {levels.map((v, i) => {
+            const played = (i + 0.5) / n <= frac;
+            return <View key={i} style={{ width: BAR, height: Math.max(3, v * H), borderRadius: BAR / 2, backgroundColor: hot ? (played ? c.rec : c.faint) : c.ink, opacity: hot ? 1 : 0.85 }} />;
+          })}
+        </View>
+        {hot && w > 0 && (
+          <View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              left: frac * w - thumb / 2,
+              top: (H + 14) / 2 - thumb / 2,
+              width: thumb,
+              height: thumb,
+              borderRadius: thumb / 2,
+              backgroundColor: c.rec,
+              borderWidth: drag != null ? 4 : 2,
+              borderColor: drag != null ? `${c.rec}55` : c.bg,
+            }}
+          />
+        )}
+        {drag != null && w > 0 && (
+          <View pointerEvents="none" style={{ position: 'absolute', zIndex: 10, top: -34, left: Math.max(-20, Math.min(w - 76, frac * w - 48)), paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8, backgroundColor: c.ink }}>
+            <Txt v="small" color={c.bg} style={{ fontWeight: '600', fontVariant: ['tabular-nums'] }}>
+              {fmt.duration(frac * dur)} / {fmt.duration(dur)}
+            </Txt>
+          </View>
+        )}
+      </View>
+      <Txt v="small" color={hot ? c.ink : c.sub} style={{ fontVariant: ['tabular-nums'], minWidth: 34, textAlign: 'right' }}>
+        {fmt.duration(shownMs)}
+      </Txt>
+    </View>
+  );
+}
+
+/**
+ * A day's parts as a stack of voice bubbles. When one finishes the next one starts (can be
+ * turned off), and a shared speed applies to all.
+ */
+export function VoiceThread({
+  recs,
+  actions,
+  controls = false,
+  bg,
+}: {
+  recs: Recording[];
+  actions?(r: Recording, i: number): SwipeAction[];
+  controls?: boolean;
+  bg?: string;
+}) {
+  const c = useTheme();
+  const { t, fmt } = useApp();
+  const [rate, setRate] = useState(1);
+  const [auto, setAuto] = useState(true);
+  const [tokens, setTokens] = useState<Record<string, number>>({});
+  const st = useRef({ auto, recs });
+  st.current = { auto, recs };
+  const ended = (i: number) => {
+    const { auto: on, recs: list } = st.current;
+    if (!on || i >= list.length - 1) return;
+    const id = list[i + 1].id;
+    setTokens((tk) => ({ ...tk, [id]: (tk[id] ?? 0) + 1 }));
+  };
+  return (
+    <View>
+      {recs.map((r, i) => {
+        const acts = actions?.(r, i);
+        const bubble = <VoiceBubble rec={r} rate={rate} playToken={tokens[r.id]} onEnded={() => ended(i)} />;
+        return (
+          <View key={r.id} style={{ marginBottom: 12 }}>
+            {acts ? (
+              <SwipeRow bg={bg ?? c.bg} radius={radius.lg} actions={acts}>
+                {bubble}
+              </SwipeRow>
+            ) : (
+              bubble
+            )}
+            <Txt
+              v="small"
+              color={c.sub}
+              style={{ marginTop: 5, marginLeft: 6, fontVariant: ['tabular-nums'] }}
+              accessible={!!acts}
+              accessibilityActions={acts?.map((a) => ({ name: a.label, label: a.label }))}
+              onAccessibilityAction={(e) => acts?.find((a) => a.label === e.nativeEvent.actionName)?.onPress()}
+            >
+              {t('today.clipN', { n: i + 1 })} · {fmt.time(r.createdAt, r.utcOffset)}
+            </Txt>
+          </View>
+        );
+      })}
+      {controls && (
+        <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 8, marginTop: 4 }}>
+          <Tap onPress={() => setRate((x) => (x === 1 ? 1.5 : x === 1.5 ? 2 : x === 2 ? 0.75 : 1))} haptic accessibilityRole="button" style={{ paddingHorizontal: 14, paddingVertical: 7, borderRadius: radius.pill, backgroundColor: c.surface }}>
+            <Txt v="caption" style={{ fontWeight: '600', fontVariant: ['tabular-nums'] }}>
+              {t('player.speed', { rate })}
+            </Txt>
+          </Tap>
+          {recs.length > 1 && (
+            <Tap onPress={() => setAuto((x) => !x)} haptic accessibilityRole="switch" accessibilityState={{ checked: auto }} style={{ paddingHorizontal: 14, paddingVertical: 7, borderRadius: radius.pill, backgroundColor: auto ? c.ink : c.surface }}>
+              <Txt v="caption" color={auto ? c.bg : c.ink} style={{ fontWeight: '600' }}>
+                {t('player.autoNext')}
+              </Txt>
+            </Tap>
+          )}
+        </View>
+      )}
+    </View>
+  );
+}
+
 export type SwipeAction = { label: string; color: string; onPress(): void };
 
 /**
@@ -707,7 +906,7 @@ export function SwipeRow({ children, actions, bg, radius: r = 0 }: { children: R
     }),
   ).current;
   return (
-    <View onLayout={(e) => (st.current.w = e.nativeEvent.layout.width)} style={{ overflow: 'hidden', borderRadius: r }}>
+    <View onLayout={(e) => (st.current.w = e.nativeEvent.layout.width)} style={{ overflow: shown ? 'hidden' : 'visible', borderRadius: r, zIndex: 1 }}>
       {shown && (
         <View style={[StyleSheet.absoluteFill, { flexDirection: 'row', justifyContent: 'flex-end', backgroundColor: actions[actions.length - 1].color }]}>
           {actions.map((a, i) => (

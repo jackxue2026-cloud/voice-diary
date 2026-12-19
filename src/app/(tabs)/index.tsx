@@ -16,7 +16,7 @@ import { Paths } from 'expo-file-system';
 import { setImmersive } from '../../ui/chrome';
 import { CloseIcon, MicIcon, MoodFace, PauseIcon } from '../../ui/icons';
 import { Button, Sheet, Tap, TextButton, Toast, Txt } from '../../ui/kit';
-import { HOLD_BOX, HOLD_SIZE, HoldButton, LiveDot, MiniPlayer, MoodPicker, SwipeRow, type HoldMode } from '../../ui/parts';
+import { HOLD_BOX, HOLD_SIZE, HoldButton, LiveDot, MiniPlayer, MoodPicker, VoiceThread, type HoldMode } from '../../ui/parts';
 import { DARK, radius, space, useTheme } from '../../ui/theme';
 
 /** Re-evaluate "today" when the app comes back or the clock crosses midnight. */
@@ -240,37 +240,14 @@ export default function Today() {
 
       {/* today's recordings so far */}
       {!active && todays.length > 0 && (
-        <View style={{ marginHorizontal: space.lg, marginTop: space.lg, gap: 10 }}>
-          {todays.map((r, i) => (
-            <SwipeRow
-              key={r.id}
-              bg={c.surface}
-              radius={radius.lg}
-              actions={[
-                { label: t('today.redo'), color: '#8E8E93', onPress: () => removeClip(r, true) },
-                { label: t('today.remove'), color: c.danger, onPress: () => removeClip(r) },
-              ]}
-            >
-              <View style={{ paddingHorizontal: 16, paddingVertical: 12 }}>
-                <MiniPlayer
-                  rec={r}
-                  scrub={false}
-                  header={
-                    <View
-                      accessible
-                      accessibilityLabel={`${t('today.clipN', { n: i + 1 })} ${fmt.time(r.createdAt, r.utcOffset)}`}
-                      accessibilityActions={[{ name: 'redo', label: t('today.redo') }, { name: 'delete', label: t('today.remove') }]}
-                      onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'delete' ? removeClip(r) : e.nativeEvent.actionName === 'redo' ? removeClip(r, true) : null)}
-                    >
-                      <Txt v="small" style={{ fontWeight: '600' }}>
-                        {t('today.clipN', { n: i + 1 })} · <Txt v="small" color={c.sub}>{fmt.time(r.createdAt, r.utcOffset)}</Txt>
-                      </Txt>
-                    </View>
-                  }
-                />
-              </View>
-            </SwipeRow>
-          ))}
+        <View style={{ marginHorizontal: space.lg, marginTop: space.lg }}>
+          <VoiceThread
+            recs={todays}
+            actions={(r) => [
+              { label: t('today.redo'), color: '#8E8E93', onPress: () => removeClip(r, true) },
+              { label: t('today.remove'), color: c.danger, onPress: () => removeClip(r) },
+            ]}
+          />
         </View>
       )}
 

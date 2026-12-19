@@ -9,7 +9,9 @@ import { claimPlayback, releasePlayback, type PlaybackHandle } from './playback'
  * Plays a recording made of one or more segments as if it were a single track.
  * Only one recording plays at a time across the app.
  */
-export function useRecordingPlayer(input: Recording | Recording[] | null) {
+export function useRecordingPlayer(input: Recording | Recording[] | null, opts?: { onEnded?(): void }) {
+  const onEnded = useRef(opts?.onEnded);
+  onEnded.current = opts?.onEnded;
   const recs = input == null ? [] : Array.isArray(input) ? input : [input];
   const key = recs.map((r) => r.id + ':' + r.segments.join('|')).join(',');
   // Every audio file of every recording, in order, with an estimated length (refined once loaded).
@@ -65,6 +67,7 @@ export function useRecordingPlayer(input: Recording | Recording[] | null) {
       setIndex(0);
       if (uris.length > 1) player.replace({ uri: uris[0] });
       else player.seekTo(0).catch(() => {});
+      onEnded.current?.();
     }
   }, [status.didJustFinish]);
 
@@ -106,6 +109,14 @@ export function useRecordingPlayer(input: Recording | Recording[] | null) {
     [uris, index, player],
   );
 
+  const setRate = useCallback(
+    (r: number) => {
+      setRateState(r);
+      player.setPlaybackRate(r);
+    },
+    [player],
+  );
+
   const cycleRate = useCallback(() => {
     const next = rate === 1 ? 1.5 : rate === 1.5 ? 0.75 : 1;
     setRateState(next);
@@ -127,5 +138,6 @@ export function useRecordingPlayer(input: Recording | Recording[] | null) {
     seek,
     skip: (deltaMs: number) => seek(Math.max(0, Math.min(Math.min(position, duration) + deltaMs, duration - 50))),
     cycleRate,
+    setRate,
   };
 }
