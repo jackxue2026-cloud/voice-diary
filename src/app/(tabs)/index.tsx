@@ -11,6 +11,7 @@ import { MAX_PER_DAY, type Mood, type Recording } from '../../core/model';
 import { useApp } from '../../platform/AppContext';
 import { capturePlace } from '../../platform/location';
 import { ensureMic, LOW_WARN_BYTES, useDiaryRecorder } from '../../platform/recorder';
+import { stopAllPlayback } from '../../platform/playback';
 import { Paths } from 'expo-file-system';
 import { setImmersive } from '../../ui/chrome';
 import { CloseIcon, MicIcon, MoodFace, PauseIcon } from '../../ui/icons';
@@ -99,6 +100,7 @@ export default function Today() {
 
   const onHoldStart = async () => {
     if (starting.current) return;
+    stopAllPlayback();
     setProblem(null);
     setHolding(true);
     releasedEarly.current = null;

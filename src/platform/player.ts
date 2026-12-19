@@ -3,8 +3,7 @@ import { File } from 'expo-file-system';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Recording } from '../core/model';
 import { diaryRoot } from './expoFS';
-
-let active: { pause(): void } | null = null;
+import { claimPlayback, releasePlayback, type PlaybackHandle } from './playback';
 
 /**
  * Plays a recording made of one or more segments as if it were a single track.
@@ -27,6 +26,12 @@ export function useRecordingPlayer(input: Recording | Recording[] | null) {
   const segDur = useRef<number[]>([]);
   const wantPlay = useRef(false);
   const total = recs.reduce((n, r) => n + r.durationMs, 0);
+  // Stable handle so another player (or the recorder) can pause this one.
+  const handle = useRef<PlaybackHandle>({ pause: () => {} }).current;
+  handle.pause = () => {
+    wantPlay.current = false;
+    player.pause();
+  };
 
   // Segment boundaries: use stored durations split evenly when unknown, refined as segments load.
   useEffect(() => {
@@ -50,31 +55,41 @@ export function useRecordingPlayer(input: Recording | Recording[] | null) {
       setIndex(next);
       player.replace({ uri: uris[next] });
       player.setPlaybackRate(rate);
-      player.play();
+      if (wantPlay.current) {
+        claimPlayback(handle);
+        player.play();
+      }
     } else {
       wantPlay.current = false;
+      releasePlayback(handle);
       setIndex(0);
       if (uris.length > 1) player.replace({ uri: uris[0] });
       else player.seekTo(0).catch(() => {});
     }
   }, [status.didJustFinish]);
 
-  useEffect(() => () => {
-    if (active === player) active = null;
-  }, [player]);
+  // Stop when the screen goes away, so audio never keeps playing with no visible control.
+  useEffect(
+    () => () => {
+      handle.pause();
+      releasePlayback(handle);
+    },
+    [player],
+  );
 
   const play = useCallback(async () => {
-    if (active && active !== player) active.pause();
-    active = player;
-    await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false, interruptionMode: 'doNotMix', shouldPlayInBackground: true }).catch(() => {});
+    claimPlayback(handle);
     wantPlay.current = true;
+    await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false, interruptionMode: 'doNotMix', shouldPlayInBackground: true }).catch(() => {});
+    // Another player may have claimed playback while we awaited the audio mode.
+    if (!wantPlay.current) return;
     player.setPlaybackRate(rate);
     player.play();
   }, [player, rate]);
 
   const pause = useCallback(() => {
-    wantPlay.current = false;
-    player.pause();
+    handle.pause();
+    releasePlayback(handle);
   }, [player]);
 
   const seek = useCallback(
@@ -108,7 +123,7 @@ export function useRecordingPlayer(input: Recording | Recording[] | null) {
     missing,
     play,
     pause,
-    toggle: () => (status.playing ? pause() : play()),
+    toggle: () => (status.playing || wantPlay.current ? pause() : play()),
     seek,
     skip: (deltaMs: number) => seek(Math.max(0, Math.min(Math.min(position, duration) + deltaMs, duration - 50))),
     cycleRate,
