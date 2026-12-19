@@ -22,7 +22,8 @@
         "CFBundleDevelopmentRegion": "en",
         "UIBackgroundModes": [
           "audio"
-        ]
+        ],
+        "ITSAppUsesNonExemptEncryption": false
       },
       "privacyManifests": {
         "NSPrivacyTracking": false,
@@ -59,7 +60,7 @@
     "android": {
       "package": "app.echoday.diary",
       "adaptiveIcon": {
-        "backgroundColor": "#0F1013",
+        "backgroundColor": "#07070A",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
