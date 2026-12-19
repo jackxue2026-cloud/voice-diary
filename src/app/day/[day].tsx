@@ -5,8 +5,8 @@ import { dayKeyAt, formatOffset, isValidDayKey, utcOffsetMinutes } from '../../c
 import { writeSidecars } from '../../core/library';
 import type { Recording } from '../../core/model';
 import { useApp } from '../../platform/AppContext';
-import { MoodDot, Screen, Tap, TopBar, TextButton, Txt } from '../../ui/kit';
-import { ChevronIcon, PinIcon } from '../../ui/icons';
+import { Screen, Tap, TopBar, TextButton, Txt } from '../../ui/kit';
+import { ChevronIcon, MoodFace, PinIcon } from '../../ui/icons';
 import { MiniPlayer, MoodPicker, Player } from '../../ui/parts';
 import { radius, space, useTheme } from '../../ui/theme';
 
@@ -134,7 +134,7 @@ function Chips({ recs, mood }: { recs: Recording[]; mood: Recording | null }) {
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: space.lg }}>
       {mood?.mood && (
         <View style={chip}>
-          <MoodDot color={c.mood[mood.mood]} size={9} />
+          <MoodFace mood={mood.mood} size={15} color={c.ink} />
           <Txt v="caption" style={{ fontWeight: '500' }}>{mood.moodWord ? `${t(`mood.${mood.mood}`)} · ${mood.moodWord}` : t(`mood.${mood.mood}`)}</Txt>
         </View>
       )}

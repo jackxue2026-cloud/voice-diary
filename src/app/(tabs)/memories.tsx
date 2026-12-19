@@ -6,8 +6,8 @@ import { addDays, dayKeyAt, daysInMonth, monthKey, toDayKey, type DayKey } from 
 import { MOODS, type Mood } from '../../core/model';
 import type { DaySummary } from '../../core/repo';
 import { useApp } from '../../platform/AppContext';
-import { ChevronIcon, PinIcon, ShuffleIcon } from '../../ui/icons';
-import { MoodDot, Sheet, Tap, TextButton, Txt } from '../../ui/kit';
+import { ChevronIcon, PinIcon, ShuffleIcon, MoodFace } from '../../ui/icons';
+import { Sheet, Tap, TextButton, Txt } from '../../ui/kit';
 import { MiniPlayer, MonthCalendar, RecRow, YearGrid } from '../../ui/parts';
 import { radius, space, useTheme } from '../../ui/theme';
 
@@ -113,7 +113,7 @@ export default function Memories() {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.xl, marginTop: space.lg }} contentContainerStyle={{ paddingHorizontal: space.xl, gap: space.sm }}>
           {MOODS.map((m) => (
             <Chip key={m} on={mood === m} onPress={() => setMood(mood === m ? null : m)}>
-              <MoodDot color={c.mood[m]} size={9} />
+              <MoodFace mood={m} size={15} color={mood === m ? c.bg : c.ink} />
               <Txt v="caption" style={{ fontWeight: '500' }} color={mood === m ? c.bg : c.ink}>
                 {t(`mood.${m}`)}
               </Txt>

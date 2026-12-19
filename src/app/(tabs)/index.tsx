@@ -13,8 +13,8 @@ import { capturePlace } from '../../platform/location';
 import { ensureMic, LOW_WARN_BYTES, useDiaryRecorder } from '../../platform/recorder';
 import { Paths } from 'expo-file-system';
 import { setImmersive } from '../../ui/chrome';
-import { CloseIcon, PauseIcon, MicIcon } from '../../ui/icons';
-import { Button, MoodDot, Sheet, Tap, TextButton, Toast, Txt } from '../../ui/kit';
+import { CloseIcon, MicIcon, MoodFace, PauseIcon } from '../../ui/icons';
+import { Button, Sheet, Tap, TextButton, Toast, Txt } from '../../ui/kit';
 import { HOLD_BOX, HOLD_SIZE, HoldButton, LiveDot, MiniPlayer, MoodPicker, SwipeRow, type HoldMode } from '../../ui/parts';
 import { DARK, radius, space, useTheme } from '../../ui/theme';
 
@@ -50,10 +50,10 @@ export default function Today() {
   const [toast, setToast] = useState<string | null>(null);
 
   /** Swipe-to-delete, like Voice Memos: no confirmation, it goes to Recently Deleted. */
-  const removeClip = async (r: Recording) => {
+  const removeClip = async (r: Recording, redo = false) => {
     await writeSidecars(fs, repo.remove(r.id));
     changed();
-    setToast(t('today.deleted'));
+    setToast(t(redo ? 'today.redoReady' : 'today.deleted'));
   };
   const [holding, setHolding] = useState(false);
   const [locked, setLocked] = useState(false);
@@ -225,7 +225,7 @@ export default function Today() {
                   {full ? t('today.full') : t('today.left', { count: MAX_PER_DAY - todays.length })}
                 </Txt>
                 <Tap onPress={() => setMoodSheet(true)} haptic accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 5, paddingHorizontal: 10, borderRadius: radius.pill, backgroundColor: c.surface }}>
-                  {dayMood.mood ? <MoodDot color={c.mood[dayMood.mood]} size={9} /> : null}
+                  {dayMood.mood ? <MoodFace mood={dayMood.mood} size={15} color={c.ink} /> : null}
                   <Txt v="caption" style={{ fontWeight: '500' }} numberOfLines={1}>
                     {dayMood.mood || dayMood.word ? [dayMood.mood ? t(`mood.${dayMood.mood}`) : null, dayMood.word].filter(Boolean).join(' · ') : t('today.addMood')}
                   </Txt>
@@ -240,7 +240,15 @@ export default function Today() {
       {!active && todays.length > 0 && (
         <View style={{ marginHorizontal: space.lg, marginTop: space.lg, gap: 10 }}>
           {todays.map((r, i) => (
-            <SwipeRow key={r.id} bg={c.surface} radius={radius.lg} onDelete={() => removeClip(r)} deleteLabel={t('today.remove')}>
+            <SwipeRow
+              key={r.id}
+              bg={c.surface}
+              radius={radius.lg}
+              actions={[
+                { label: t('today.redo'), color: '#8E8E93', onPress: () => removeClip(r, true) },
+                { label: t('today.remove'), color: c.danger, onPress: () => removeClip(r) },
+              ]}
+            >
               <View style={{ paddingHorizontal: 16, paddingVertical: 12 }}>
                 <MiniPlayer
                   rec={r}
@@ -249,8 +257,8 @@ export default function Today() {
                     <View
                       accessible
                       accessibilityLabel={`${t('today.clipN', { n: i + 1 })} ${fmt.time(r.createdAt, r.utcOffset)}`}
-                      accessibilityActions={[{ name: 'delete', label: t('today.remove') }]}
-                      onAccessibilityAction={(e) => e.nativeEvent.actionName === 'delete' && removeClip(r)}
+                      accessibilityActions={[{ name: 'redo', label: t('today.redo') }, { name: 'delete', label: t('today.remove') }]}
+                      onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'delete' ? removeClip(r) : e.nativeEvent.actionName === 'redo' ? removeClip(r, true) : null)}
                     >
                       <Txt v="small" style={{ fontWeight: '600' }}>
                         {t('today.clipN', { n: i + 1 })} · <Txt v="small" color={c.sub}>{fmt.time(r.createdAt, r.utcOffset)}</Txt>
@@ -539,7 +547,7 @@ function SaveSheet({ rec, onClose }: { rec: Recording | null; onClose(msg?: stri
         </>
       ) : (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: space.lg }}>
-          {mood ? <MoodDot color={c.mood[mood]} size={9} /> : null}
+          {mood ? <MoodFace mood={mood} size={15} color={c.sub} /> : null}
           <Txt v="caption" color={c.sub}>
             {t('save.moodKept', { mood: [mood ? t(`mood.${mood}`) : null, word || null].filter(Boolean).join(' · ') })}
           </Txt>

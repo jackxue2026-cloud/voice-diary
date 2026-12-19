@@ -8,6 +8,7 @@ const zhHans = {
   today: {
     addMood: '今天心情如何？',
     clipN: '第 {{n}} 段',
+    redo: '重录',
     remove: '删除',
     deleted: '已移到「最近删除」',
     redoReady: '按住说话，重新录一段',

@@ -1,3 +1,4 @@
+import type React from 'react';
 import Svg, { Circle, Path, Rect, Text as SvgText } from 'react-native-svg';
 
 type P = { size?: number; color: string; strokeWidth?: number };
@@ -94,6 +95,67 @@ export function CloseIcon({ size = 18, color }: P) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
       <Path d="M6 6l12 12M18 6L6 18" {...line(color, 2.2)} />
+    </Svg>
+  );
+}
+
+/**
+ * Mood as a simple cartoon face (1 低落 … 5 很好). Monochrome: `color` draws the face;
+ * with `fill` the face is a solid disc and the features are drawn in `ink`.
+ */
+export function MoodFace({ mood, size = 24, color, fill, ink }: { mood: number; size?: number; color: string; fill?: string; ink?: string }) {
+  const f = fill ? ink ?? '#FFFFFF' : color;
+  const w = size <= 16 ? 2.1 : 1.6;
+  const L = line(f, w);
+  const dots = (y: number) => (
+    <>
+      <Circle cx={8.8} cy={y} r={1.25} fill={f} />
+      <Circle cx={15.2} cy={y} r={1.25} fill={f} />
+    </>
+  );
+  const parts: Record<number, React.ReactElement> = {
+    // 低落: dot eyes, sad brows, frown
+    1: (
+      <>
+        {dots(10.8)}
+        <Path d="M6.8 8.2l3-1.2M17.2 8.2l-3-1.2" {...L} />
+        <Path d="M8.6 17.2q3.4-3.4 6.8 0" {...L} />
+      </>
+    ),
+    // 有点累: half-closed eyes, small flat mouth
+    2: (
+      <>
+        <Path d="M7 10.2h3.6M13.4 10.2h3.6" {...L} />
+        <Path d="M7.6 10.2a1.2 1.2 0 0 0 2.4 0zM14 10.2a1.2 1.2 0 0 0 2.4 0z" fill={f} />
+        <Path d="M10 16h4" {...L} />
+      </>
+    ),
+    // 平静: closed relaxed eyes, gentle smile
+    3: (
+      <>
+        <Path d="M7.4 10.4q1.6 1.4 3.2 0M13.4 10.4q1.6 1.4 3.2 0" {...L} />
+        <Path d="M9.4 14.8q2.6 1.8 5.2 0" {...L} />
+      </>
+    ),
+    // 不错: dot eyes, smile
+    4: (
+      <>
+        {dots(10)}
+        <Path d="M7.9 14q4.1 4.4 8.2 0" {...L} />
+      </>
+    ),
+    // 很好: happy ^ eyes, open grin
+    5: (
+      <>
+        <Path d="M7.3 10.8q1.6-2.4 3.2 0M13.5 10.8q1.6-2.4 3.2 0" {...L} />
+        <Path d="M7.4 13.4h9.2q0 4.8-4.6 4.8t-4.6-4.8z" fill={f} stroke={f} strokeWidth={w} strokeLinejoin="round" />
+      </>
+    ),
+  };
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Circle cx={12} cy={12} r={10.2} fill={fill ?? 'none'} stroke={fill ?? color} strokeWidth={w} />
+      {parts[mood]}
     </Svg>
   );
 }

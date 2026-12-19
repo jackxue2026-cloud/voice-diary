@@ -8,8 +8,8 @@ import type { DaySummary } from '../core/repo';
 import { useApp } from '../platform/AppContext';
 import { useRecordingPlayer } from '../platform/player';
 import Svg, { Circle, Defs, Line, LinearGradient, RadialGradient, Stop } from 'react-native-svg';
-import { LockIcon, MicIcon, PauseIcon, PlayIcon, SkipIcon } from './icons';
-import { MoodDot, Tap, Txt } from './kit';
+import { LockIcon, MicIcon, MoodFace, PauseIcon, PlayIcon, SkipIcon } from './icons';
+import { Tap, Txt } from './kit';
 import { DARK, radius, space, useTheme } from './theme';
 
 export type HoldMode = 'idle' | 'holding' | 'locked' | 'paused';
@@ -410,18 +410,8 @@ export function MoodPicker({ value, onChange, size = 40 }: { value: Mood | null;
               accessibilityLabel={t(`mood.${m}`)}
               style={{ alignItems: 'center', width: size + 20 }}
             >
-              <View
-                style={{
-                  width: size + 8,
-                  height: size + 8,
-                  borderRadius: (size + 8) / 2,
-                  borderWidth: 2,
-                  borderColor: on ? c.ink : 'transparent',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.mood[m], opacity: value && !on ? 0.45 : 1 }} />
+              <View style={{ width: size + 8, height: size + 8, alignItems: 'center', justifyContent: 'center', opacity: value && !on ? 0.4 : 1 }}>
+                <MoodFace mood={m} size={on ? size + 8 : size} color={c.ink} fill={on ? c.ink : undefined} ink={c.bg} />
               </View>
               <Txt v="caption" color={on ? c.ink : c.sub} style={{ marginTop: 4 }}>
                 {t(`mood.${m}`)}
@@ -668,30 +658,37 @@ export function MiniPlayer({ rec, recs, header, footer, scrub = true }: { rec?: 
   );
 }
 
+export type SwipeAction = { label: string; color: string; onPress(): void };
+
 /**
- * iOS-style list row: swipe left to reveal Delete, swipe all the way to delete at once.
- * Tapping an open row closes it.
+ * iOS-style list row: swipe left to reveal actions (last one is the destructive one),
+ * swipe all the way to run the last action at once. Tapping an open row closes it.
  */
-export function SwipeRow({ children, onDelete, deleteLabel, bg, radius: r = 0 }: { children: ReactNode; onDelete(): void; deleteLabel: string; bg: string; radius?: number }) {
-  const c = useTheme();
-  const ACTION = 84;
+export function SwipeRow({ children, actions, bg, radius: r = 0 }: { children: ReactNode; actions: SwipeAction[]; bg: string; radius?: number }) {
+  const EACH = 80;
+  const OPEN = EACH * actions.length;
   const x = useRef(new Animated.Value(0)).current;
-  // The red layer only exists while the row is moved, so it never bleeds through rounded corners at rest.
+  // The action layer only exists while the row is moved, so it never bleeds through rounded corners at rest.
   const [shown, setShown] = useState(false);
-  const st = useRef({ open: false, w: 1, onDelete, setShown });
-  st.current.onDelete = onDelete;
+  const st = useRef({ open: false, w: 1, actions, setShown });
+  st.current.actions = actions;
   const snap = (to: number) => {
     st.current.open = to !== 0;
     Animated.spring(x, { toValue: to, useNativeDriver: true, bounciness: 0, speed: 22 }).start(() => to === 0 && st.current.setShown(false));
   };
-  const fire = () => {
+  const run = (i: number, slideOut: boolean) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-    Animated.timing(x, { toValue: -st.current.w, duration: 180, easing: Easing.out(Easing.quad), useNativeDriver: true }).start(() => {
+    const done = () => {
       st.current.open = false;
       x.setValue(0);
       st.current.setShown(false);
-      st.current.onDelete();
-    });
+      st.current.actions[i].onPress();
+    };
+    if (slideOut) Animated.timing(x, { toValue: -st.current.w, duration: 180, easing: Easing.out(Easing.quad), useNativeDriver: true }).start(done);
+    else {
+      st.current.open = false;
+      Animated.timing(x, { toValue: 0, duration: 160, useNativeDriver: true }).start(done);
+    }
   };
   const pr = useRef(
     PanResponder.create({
@@ -699,25 +696,35 @@ export function SwipeRow({ children, onDelete, deleteLabel, bg, radius: r = 0 }:
       onMoveShouldSetPanResponderCapture: (_, g) => Math.abs(g.dx) > 10 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: () => st.current.setShown(true),
-      onPanResponderMove: (_, g) => x.setValue(Math.min(0, (st.current.open ? -ACTION : 0) + g.dx)),
+      onPanResponderMove: (_, g) => x.setValue(Math.min(0, (st.current.open ? -OPEN : 0) + g.dx)),
       onPanResponderRelease: (_, g) => {
-        const v = (st.current.open ? -ACTION : 0) + g.dx;
+        const v = (st.current.open ? -OPEN : 0) + g.dx;
         if (st.current.open && Math.abs(g.dx) < 6) return snap(0);
-        if (v < -st.current.w * 0.55) return fire();
-        snap(v < -ACTION / 2 || g.vx < -0.4 ? -ACTION : 0);
+        if (v < -st.current.w * 0.7) return run(st.current.actions.length - 1, true);
+        snap(v < -OPEN / 2 || g.vx < -0.4 ? -OPEN : 0);
       },
-      onPanResponderTerminate: () => snap(st.current.open ? -ACTION : 0),
+      onPanResponderTerminate: () => snap(st.current.open ? -OPEN : 0),
     }),
   ).current;
   return (
     <View onLayout={(e) => (st.current.w = e.nativeEvent.layout.width)} style={{ overflow: 'hidden', borderRadius: r }}>
-      {shown && <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: c.danger, alignItems: 'flex-end', justifyContent: 'center' }]}>
-        <Tap onPress={fire} accessibilityRole="button" accessibilityLabel={deleteLabel} style={{ width: ACTION, height: '100%', alignItems: 'center', justifyContent: 'center' }}>
-          <Txt v="label" color="#FFFFFF" style={{ fontWeight: '600' }}>
-            {deleteLabel}
-          </Txt>
-        </Tap>
-      </Animated.View>}
+      {shown && (
+        <View style={[StyleSheet.absoluteFill, { flexDirection: 'row', justifyContent: 'flex-end', backgroundColor: actions[actions.length - 1].color }]}>
+          {actions.map((a, i) => (
+            <Tap
+              key={a.label}
+              onPress={() => run(i, i === actions.length - 1)}
+              accessibilityRole="button"
+              accessibilityLabel={a.label}
+              style={{ width: EACH, height: '100%', alignItems: 'center', justifyContent: 'center', backgroundColor: a.color }}
+            >
+              <Txt v="label" color="#FFFFFF" style={{ fontWeight: '600' }}>
+                {a.label}
+              </Txt>
+            </Tap>
+          ))}
+        </View>
+      )}
       <Animated.View {...pr.panHandlers} style={{ backgroundColor: bg, transform: [{ translateX: x }] }}>
         {children}
       </Animated.View>
@@ -736,7 +743,7 @@ export function Meta({ rec }: { rec: Recording }) {
   if (!bits.length) return null;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-      {rec.mood ? <MoodDot color={c.mood[rec.mood]} /> : null}
+      {rec.mood ? <MoodFace mood={rec.mood} size={14} color={c.sub} /> : null}
       <Txt v="caption" color={c.sub} numberOfLines={1} style={{ flexShrink: 1 }}>
         {bits.join(' · ')}
       </Txt>
@@ -767,7 +774,7 @@ export function YearGrid({ year, days, onMonth, today }: { year: number; days: M
                 {Array.from({ length: n }, (_, d) => {
                   const key = toDayKey(year, m, d + 1);
                   const s = days.get(key);
-                  const bg = s ? (s.mood ? c.mood[s.mood] : c.noMood) : key > today ? 'transparent' : c.empty;
+                  const bg = s ? c.ink : key > today ? 'transparent' : c.empty;
                   return <View key={d} style={{ width: cell, height: cell, borderRadius: cell / 3, backgroundColor: bg }} />;
                 })}
               </View>
@@ -808,7 +815,9 @@ export function MonthCalendar({ year, month, days, today, onDay, selected }: { y
                     {parseDayKey(d).day}
                   </Txt>
                 </View>
-                <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: s ? (s.mood ? c.mood[s.mood] : c.noMood) : 'transparent' }} />
+                <View style={{ height: 13, alignItems: 'center', justifyContent: 'center' }}>
+                  {s?.mood ? <MoodFace mood={s.mood} size={13} color={filled ? c.ink : c.sub} /> : <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: s ? c.sub : 'transparent' }} />}
+                </View>
               </Tap>
             );
           })}
@@ -824,7 +833,7 @@ export function RecRow({ rec, onPress, right, sub, withinMonth }: { rec: Recordi
   const { fmt } = useApp();
   return (
     <Tap onPress={onPress} disabled={!onPress} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: space.md, gap: space.md }}>
-      <View style={{ width: 10, height: 36, borderRadius: 5, backgroundColor: rec.mood ? c.mood[rec.mood] : c.noMood }} />
+      <View style={{ width: 26, alignItems: 'center' }}>{rec.mood ? <MoodFace mood={rec.mood} size={24} color={c.ink} /> : <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.faint }} />}</View>
       <View style={{ flex: 1 }}>
         <Txt v="body">{withinMonth ? `${fmt.monthDay(rec.day)}  ${fmt.weekday(rec.day)}` : fmt.dayShort(rec.day)}</Txt>
         <Txt v="caption" color={c.sub} numberOfLines={1}>

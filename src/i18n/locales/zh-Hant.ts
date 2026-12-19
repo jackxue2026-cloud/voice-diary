@@ -10,6 +10,7 @@ const zhHant: Strings = {
   today: {
     addMood: '今天心情如何？',
     clipN: '第 {{n}} 段',
+    redo: '重錄',
     remove: '刪除',
     deleted: '已移到「最近刪除」',
     redoReady: '按住說話，重新錄一段',

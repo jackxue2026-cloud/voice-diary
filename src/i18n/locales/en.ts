@@ -10,6 +10,7 @@ const en: Strings = {
   today: {
     addMood: 'How was today?',
     clipN: 'Part {{n}}',
+    redo: 'Redo',
     remove: 'Delete',
     deleted: 'Moved to Recently Deleted',
     redoReady: 'Hold to record it again',
