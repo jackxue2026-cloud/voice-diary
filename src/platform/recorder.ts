@@ -7,6 +7,7 @@ import {
   useAudioRecorder,
   type RecordingOptions,
 } from 'expo-audio';
+import { audioModeChanged } from './playback';
 import { File, Paths } from 'expo-file-system';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -242,6 +243,7 @@ export function useDiaryRecorder(fs: DiaryFS, repo: Repo, onChanged: () => void)
         if (!perm.granted) return 'denied';
         if (Paths.availableDiskSpace < MIN_START_BYTES) return 'nospace';
         set('starting');
+        audioModeChanged();
         await setAudioModeAsync({
           allowsRecording: true,
           playsInSilentMode: true,
@@ -299,6 +301,7 @@ export function useDiaryRecorder(fs: DiaryFS, repo: Repo, onChanged: () => void)
     busy.current = true;
     try {
       setInterrupted(false);
+      audioModeChanged();
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true, allowsBackgroundRecording: true, interruptionMode: 'doNotMix' });
       await openSegment();
       set('recording');
@@ -309,6 +312,7 @@ export function useDiaryRecorder(fs: DiaryFS, repo: Repo, onChanged: () => void)
 
   const endAudioSession = async () => {
     deactivateKeepAwake('recording');
+    audioModeChanged();
     await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true, allowsBackgroundRecording: false }).catch(() => {});
   };
 

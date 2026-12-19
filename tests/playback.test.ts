@@ -98,3 +98,51 @@ describe('one thing plays at a time', () => {
     expect(currentPlayback()).toBeNull();
   });
 });
+
+import { audioModeChanged, ensurePlaybackMode, serial } from '../src/platform/playback';
+
+describe('rapid switching between parts', () => {
+  const tick = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  it('native steps run strictly in tap order, even when earlier ones are slower', async () => {
+    const log: string[] = [];
+    // tap 1 → 2 → 3 → 1 quickly; each "stop old" is slow, each "play new" is fast
+    const taps = [1, 2, 3, 1];
+    let prev: number | null = null;
+    const all: Promise<void>[] = [];
+    for (const t of taps) {
+      const old = prev;
+      if (old != null) all.push(serial(async () => { await tick(15); log.push(`stop ${old}`); }));
+      all.push(serial(async () => { await tick(1); log.push(`play ${t}`); }));
+      prev = t;
+    }
+    await Promise.all(all);
+    expect(log).toEqual(['play 1', 'stop 1', 'play 2', 'stop 2', 'play 3', 'stop 3', 'play 1']);
+    // the last thing that happens is the part the user tapped last starting
+    expect(log[log.length - 1]).toBe('play 1');
+  });
+
+  it('a failing step does not block the ones after it', async () => {
+    const log: string[] = [];
+    serial(() => { throw new Error('native player gone'); });
+    await serial(() => log.push('next play'));
+    expect(log).toEqual(['next play']);
+  });
+
+  it('the audio session is set once, not on every tap (it could silence the new part)', async () => {
+    audioModeChanged();
+    const apply = vi.fn(async () => {});
+    for (let i = 0; i < 5; i++) await ensurePlaybackMode(apply);
+    expect(apply).toHaveBeenCalledTimes(1);
+    audioModeChanged(); // after recording, it must be set again
+    await ensurePlaybackMode(apply);
+    expect(apply).toHaveBeenCalledTimes(2);
+  });
+
+  it('ten quick taps leave exactly one owner: the last one', () => {
+    const hs = Array.from({ length: 3 }, () => ({ pause: vi.fn(), stop: vi.fn() }));
+    for (let i = 0; i < 10; i++) claimPlayback(hs[i % 3]);
+    expect(currentPlayback()).toBe(hs[9 % 3]);
+    stopAllPlayback();
+  });
+});

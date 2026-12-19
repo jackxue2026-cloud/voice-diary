@@ -36,3 +36,34 @@ export function stopAllPlayback() {
 export function currentPlayback() {
   return current;
 }
+
+/**
+ * Native audio calls (pause/seek of the old part, audio-session setup, play of the new part) are
+ * asynchronous. When parts were switched quickly they could finish out of order, e.g. an
+ * audio-session change landing after play() and silencing it. Every native step now runs through
+ * this queue, strictly one after another, in the order the taps happened.
+ */
+let chain: Promise<unknown> = Promise.resolve();
+export function serial(fn: () => unknown | Promise<unknown>): Promise<void> {
+  const next = chain.then(fn).then(
+    () => undefined,
+    () => undefined,
+  );
+  chain = next;
+  return next;
+}
+
+/**
+ * The audio session only needs to be set for playback once. Re-applying it on every tap could
+ * briefly interrupt the part that had just started. The recorder marks it dirty when it switches
+ * the session to recording.
+ */
+let playbackModeReady = false;
+export async function ensurePlaybackMode(apply: () => Promise<unknown>) {
+  if (playbackModeReady) return;
+  await apply();
+  playbackModeReady = true;
+}
+export function audioModeChanged() {
+  playbackModeReady = false;
+}

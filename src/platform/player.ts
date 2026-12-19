@@ -3,7 +3,7 @@ import { File } from 'expo-file-system';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Recording } from '../core/model';
 import { diaryRoot } from './expoFS';
-import { claimPlayback, releasePlayback, type PlaybackHandle } from './playback';
+import { claimPlayback, ensurePlaybackMode, releasePlayback, serial, type PlaybackHandle } from './playback';
 
 /**
  * Plays a recording made of one or more segments as if it were a single track.
@@ -50,13 +50,21 @@ export function useRecordingPlayer(input: Recording | Recording[] | null, opts?:
       // the native player is gone; nothing to stop
     }
   };
+  const safeGet = <T,>(fn: () => T): T | undefined => {
+    if (!alive.current) return undefined;
+    try {
+      return fn();
+    } catch {
+      return undefined;
+    }
+  };
   // Stable handle so another player (or the recorder) can pause this one.
   const handle = useRef<PlaybackHandle>({ pause: () => {} }).current;
   handle.pause = () => {
     wantPlay.current = false;
     if (!alive.current) return;
     setIntent(false);
-    safe(() => player.pause());
+    serial(() => safe(() => player.pause()));
   };
   // Someone else started playing: rewind to the very beginning so no stale progress is left.
   handle.stop = () => {
@@ -65,8 +73,18 @@ export function useRecordingPlayer(input: Recording | Recording[] | null, opts?:
     setIntent(false);
     setParked(true);
     setIndex(0);
-    safe(() => player.pause());
-    safe(() => (uris.length > 1 ? player.replace({ uri: uris[0] }) : player.seekTo(0)));
+    const first = uris[0];
+    const many = uris.length > 1;
+    serial(async () => {
+      safe(() => player.pause());
+      if (!alive.current) return;
+      try {
+        if (many) player.replace({ uri: first });
+        else await player.seekTo(0);
+      } catch {
+        // released
+      }
+    });
   };
 
   // Segment boundaries: use stored durations split evenly when unknown, refined as segments load.
@@ -83,13 +101,17 @@ export function useRecordingPlayer(input: Recording | Recording[] | null, opts?:
     if (status.isLoaded && status.duration > 0) segDur.current[index] = status.duration * 1000;
   }, [status.isLoaded, status.duration, index]);
 
-  // Paused from outside (phone call, headphones unplugged, another app): follow the system.
+  // Paused from outside (phone call, headphones unplugged, another app): follow the system. Only a
+  // real playing → stopped change counts; a part that is still loading is not "paused".
+  const wasPlaying = useRef(false);
   useEffect(() => {
-    if (intent && status.isLoaded && !status.playing && !status.didJustFinish && Date.now() - intentAt.current > 1200) {
+    const was = wasPlaying.current;
+    wasPlaying.current = status.playing;
+    if (was && !status.playing && intent && !status.didJustFinish && Date.now() - intentAt.current > 1200) {
       wantPlay.current = false;
       setIntent(false);
     }
-  }, [status.playing, status.isLoaded]);
+  }, [status.playing]);
 
   const offsetOf = (i: number) => segDur.current.slice(0, i).reduce((a, b) => a + b, 0);
 
@@ -128,16 +150,26 @@ export function useRecordingPlayer(input: Recording | Recording[] | null, opts?:
     };
   }, []);
 
-  const play = useCallback(async () => {
-    claimPlayback(handle);
+  const play = useCallback(() => {
+    claimPlayback(handle); // the previous part's UI resets now; its native stop is queued first
     wantPlay.current = true;
     setIntent(true);
     setParked(false);
-    await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false, interruptionMode: 'doNotMix', shouldPlayInBackground: true }).catch(() => {});
-    // Another player may have claimed playback (or the screen closed) while we awaited.
-    if (!wantPlay.current || !alive.current) return;
-    safe(() => player.setPlaybackRate(rate));
-    safe(() => player.play());
+    const r = rate;
+    return serial(async () => {
+      if (!wantPlay.current || !alive.current) return; // switched away before our turn
+      await ensurePlaybackMode(() =>
+        setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false, interruptionMode: 'doNotMix', shouldPlayInBackground: true }),
+      ).catch(() => {});
+      if (!wantPlay.current || !alive.current) return;
+      safe(() => player.setPlaybackRate(r));
+      safe(() => player.play());
+      // play() can be dropped while the file is still loading; check once and retry (without
+      // holding up the queue, so the next tap is not delayed).
+      setTimeout(() => {
+        if (wantPlay.current && alive.current && !safeGet(() => player.playing)) serial(() => wantPlay.current && safe(() => player.play()));
+      }, 700);
+    });
   }, [player, rate]);
 
   // A paused part stays the "active" one, so starting any other part rewinds it and clears its red.
@@ -153,12 +185,20 @@ export function useRecordingPlayer(input: Recording | Recording[] | null, opts?:
       // Scrubbing a part makes it the active one; any other part is rewound.
       claimPlayback(handle);
       setParked(false);
-      if (i !== index) {
-        setIndex(i);
-        safe(() => player.replace({ uri: uris[i] }));
-        if (wantPlay.current) safe(() => player.play());
-      }
-      safe(() => player.seekTo(within));
+      const swap = i !== index;
+      if (swap) setIndex(i);
+      await serial(async () => {
+        if (!alive.current) return;
+        if (swap) {
+          safe(() => player.replace({ uri: uris[i] }));
+          if (wantPlay.current) safe(() => player.play());
+        }
+        try {
+          await player.seekTo(within);
+        } catch {
+          // released
+        }
+      });
     },
     [uris, index, player],
   );
