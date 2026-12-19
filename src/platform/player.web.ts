@@ -16,10 +16,8 @@ export function useRecordingPlayer(input: Recording | Recording[] | null, opts?:
     claimPlayback(handle);
     setPlaying(true);
   };
-  const pause = () => {
-    setPlaying(false);
-    releasePlayback(handle);
-  };
+  // A paused part stays the "active" one, so starting any other part rewinds it and clears its red.
+  const pause = () => setPlaying(false);
   const [rate, setRate] = useState(1);
   useEffect(() => {
     if (!playing) return;

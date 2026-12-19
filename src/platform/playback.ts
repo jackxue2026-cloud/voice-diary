@@ -1,7 +1,8 @@
 /**
  * App-wide "one thing plays at a time" rule. Every player claims playback before it
  * starts; the previous owner is stopped: paused AND rewound to the start, so only one
- * part ever shows progress. Recording stops all. (A user's own pause keeps the position.)
+ * part ever shows progress or red. A paused part keeps the claim, so it is rewound too as
+ * soon as another part starts. Recording stops all.
  */
 export type PlaybackHandle = { pause(): void; stop?(): void };
 

@@ -75,4 +75,15 @@ describe('one thing plays at a time', () => {
     expect(old.pause).toHaveBeenCalledTimes(1);
     stopAllPlayback();
   });
+
+  it('a part the user paused is still rewound when another part starts', () => {
+    const a = handle();
+    const b = handle();
+    claimPlayback(a);
+    a.pause(); // user taps pause: a keeps the claim (no release)
+    claimPlayback(b);
+    expect(a.stop).toHaveBeenCalledTimes(1);
+    expect(currentPlayback()).toBe(b);
+    stopAllPlayback();
+  });
 });

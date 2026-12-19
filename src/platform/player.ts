@@ -75,7 +75,6 @@ export function useRecordingPlayer(input: Recording | Recording[] | null, opts?:
     if (intent && status.isLoaded && !status.playing && !status.didJustFinish && Date.now() - intentAt.current > 1200) {
       wantPlay.current = false;
       setIntent(false);
-      releasePlayback(handle);
     }
   }, [status.playing, status.isLoaded]);
 
@@ -126,9 +125,9 @@ export function useRecordingPlayer(input: Recording | Recording[] | null, opts?:
     player.play();
   }, [player, rate]);
 
+  // A paused part stays the "active" one, so starting any other part rewinds it and clears its red.
   const pause = useCallback(() => {
     handle.pause();
-    releasePlayback(handle);
   }, [player]);
 
   const seek = useCallback(
