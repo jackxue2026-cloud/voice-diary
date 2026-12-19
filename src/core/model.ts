@@ -1,7 +1,7 @@
 import type { DayKey } from './dates';
 
 /**
- * main     – the day's recording (at most one per day)
+ * main     – one of the day's recordings (up to MAX_PER_DAY per day, played in order)
  * alt      – an extra version kept on purpose (e.g. restored from a backup that disagreed)
  * replaced – superseded by a re-recording; kept for 30 days, can be swapped back
  * deleted  – in "Recently deleted"; kept for 30 days
@@ -36,6 +36,9 @@ export interface Recording {
   removedAt: number | null;
   updatedAt: number;
 }
+
+/** A day holds up to this many recordings; together they are the day's voice. */
+export const MAX_PER_DAY = 3;
 
 export const RETENTION_DAYS = 30;
 export const RETENTION_MS = RETENTION_DAYS * 24 * 60 * 60 * 1000;

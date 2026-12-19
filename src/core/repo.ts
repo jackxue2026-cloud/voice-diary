@@ -1,5 +1,5 @@
 import type { DayKey } from './dates';
-import { RETENTION_MS, type Mood, type Place, type Recording, type Role } from './model';
+import { MAX_PER_DAY, RETENTION_MS, type Mood, type Place, type Recording, type Role } from './model';
 import type { SqlDriver, SqlValue } from './sql';
 
 interface Row {
@@ -71,9 +71,11 @@ const QS = COLS.split(',').map(() => '?').join(', ');
 
 export interface DaySummary {
   day: DayKey;
+  /** The most recently chosen mood among the day's recordings. */
   mood: Mood | null;
   durationMs: number;
   hasPlace: boolean;
+  count: number;
 }
 
 /** Everything that changed, so the caller can rewrite sidecar files for exactly those. */
@@ -88,8 +90,22 @@ export class Repo {
   }
 
   main(day: DayKey): Recording | null {
-    const r = this.db.get<Row>(`SELECT ${COLS} FROM recordings WHERE day = ? AND role = 'main'`, [day]);
+    const r = this.db.get<Row>(`SELECT ${COLS} FROM recordings WHERE day = ? AND role = 'main' ORDER BY created_at LIMIT 1`, [day]);
     return r ? fromRow(r) : null;
+  }
+
+  /** The day's recordings, in the order they were made. */
+  mains(day: DayKey): Recording[] {
+    return this.db.all<Row>(`SELECT ${COLS} FROM recordings WHERE day = ? AND role = 'main' ORDER BY created_at`, [day]).map(fromRow);
+  }
+
+  mainCount(day: DayKey): number {
+    return Number(this.db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM recordings WHERE day = ? AND role = 'main'`, [day])?.n ?? 0);
+  }
+
+  /** Kept alternates of a day (e.g. from a restored backup when the day was already full). */
+  alts(day: DayKey): Recording[] {
+    return this.db.all<Row>(`SELECT ${COLS} FROM recordings WHERE day = ? AND role = 'alt' ORDER BY created_at`, [day]).map(fromRow);
   }
 
   /** Main first, then kept alternates (oldest first). */
@@ -112,18 +128,21 @@ export class Repo {
 
   summaries(from: DayKey, to: DayKey): DaySummary[] {
     return this.db
-      .all<{ day: string; mood: number | null; duration_ms: number; has_place: number }>(
-        `SELECT day, mood, duration_ms, (place_name IS NOT NULL OR lat IS NOT NULL) AS has_place
-         FROM recordings WHERE role = 'main' AND day >= ? AND day <= ? ORDER BY day`,
+      .all<{ day: string; mood: number | null; duration_ms: number; has_place: number; n: number }>(
+        `SELECT r.day AS day, COUNT(*) AS n, SUM(r.duration_ms) AS duration_ms,
+                MAX(r.place_name IS NOT NULL OR r.lat IS NOT NULL) AS has_place,
+                (SELECT m.mood FROM recordings m WHERE m.day = r.day AND m.role = 'main' AND m.mood IS NOT NULL
+                 ORDER BY m.updated_at DESC LIMIT 1) AS mood
+         FROM recordings r WHERE r.role = 'main' AND r.day >= ? AND r.day <= ? GROUP BY r.day ORDER BY r.day`,
         [from, to],
       )
-      .map((r) => ({ day: r.day, mood: (r.mood as Mood | null) ?? null, durationMs: Number(r.duration_ms), hasPlace: !!r.has_place }));
+      .map((r) => ({ day: r.day, mood: (r.mood as Mood | null) ?? null, durationMs: Number(r.duration_ms), hasPlace: !!r.has_place, count: Number(r.n) }));
   }
 
   mainsForDays(days: DayKey[]): Recording[] {
     if (!days.length) return [];
     return this.db
-      .all<Row>(`SELECT ${COLS} FROM recordings WHERE role = 'main' AND day IN (${days.map(() => '?').join(',')}) ORDER BY day DESC`, days)
+      .all<Row>(`SELECT ${COLS} FROM recordings WHERE role = 'main' AND day IN (${days.map(() => '?').join(',')}) ORDER BY day DESC, created_at`, days)
       .map(fromRow);
   }
 
@@ -141,7 +160,7 @@ export class Repo {
   years(): { year: number; count: number }[] {
     return this.db
       .all<{ y: string; n: number }>(
-        `SELECT substr(day, 1, 4) AS y, COUNT(*) AS n FROM recordings WHERE role = 'main' GROUP BY y ORDER BY y DESC`,
+        `SELECT substr(day, 1, 4) AS y, COUNT(DISTINCT day) AS n FROM recordings WHERE role = 'main' GROUP BY y ORDER BY y DESC`,
       )
       .map((r) => ({ year: Number(r.y), count: Number(r.n) }));
   }
@@ -192,13 +211,14 @@ export class Repo {
   }
 
   stats() {
-    const r = this.db.get<{ n: number; b: number; d: number; first: string | null }>(
-      `SELECT COUNT(*) AS n, COALESCE(SUM(bytes),0) AS b, COALESCE(SUM(duration_ms),0) AS d, MIN(day) AS first
+    const r = this.db.get<{ n: number; days: number; b: number; d: number; first: string | null }>(
+      `SELECT COUNT(*) AS n, COUNT(DISTINCT day) AS days, COALESCE(SUM(bytes),0) AS b, COALESCE(SUM(duration_ms),0) AS d, MIN(day) AS first
        FROM recordings WHERE role = 'main'`,
     );
     const all = this.db.get<{ b: number }>(`SELECT COALESCE(SUM(bytes),0) AS b FROM recordings`);
     return {
       count: Number(r?.n ?? 0),
+      days: Number(r?.days ?? 0),
       mainBytes: Number(r?.b ?? 0),
       totalBytes: Number(all?.b ?? 0),
       totalDurationMs: Number(r?.d ?? 0),
@@ -215,49 +235,26 @@ export class Repo {
   }
 
   /**
-   * Save a fresh recording as the day's main one. An existing main is never overwritten:
-   * it becomes a "replaced" take that stays recoverable for 30 days.
+   * Save a fresh recording to its day. A day holds up to MAX_PER_DAY; anything beyond that
+   * (which the app doesn't offer, but a race could cause) is kept as an alternate, never dropped.
    */
   addAsMain(rec: Omit<Recording, 'role' | 'removedAt' | 'updatedAt' | 'peaks'> & { peaks?: string | null }): Changed {
     const now = this.clock();
-    const changed: Recording[] = [];
+    let out: Recording | null = null;
     this.db.transaction(() => {
-      const existing = this.main(rec.day);
-      if (existing) {
-        this.setRole(existing.id, 'replaced', now);
-        changed.push(this.get(existing.id)!);
-      }
-      this.insertRaw({ ...rec, peaks: rec.peaks ?? null, role: 'main', removedAt: null, updatedAt: now });
-      changed.push(this.get(rec.id)!);
+      const role: Role = this.mainCount(rec.day) < MAX_PER_DAY ? 'main' : 'alt';
+      this.insertRaw({ ...rec, peaks: rec.peaks ?? null, role, removedAt: null, updatedAt: now });
+      out = this.get(rec.id);
     });
-    return changed;
+    return out ? [out] : [];
   }
 
-  /**
-   * Undo a just-made take: it goes to Recently deleted and the take it replaced (if any)
-   * becomes the day's recording again.
-   */
+  /** Undo a just-made take: it goes to Recently deleted. */
   discardTake(id: string): Changed {
-    const now = this.clock();
-    const changed: Recording[] = [];
-    this.db.transaction(() => {
-      const rec = this.get(id);
-      if (!rec) return;
-      const wasMain = rec.role === 'main';
-      this.setRole(id, 'deleted', now);
-      changed.push(this.get(id)!);
-      if (wasMain) {
-        const prev = this.replacedTakes(rec.day)[0];
-        if (prev) {
-          this.setRole(prev.id, 'main', null);
-          changed.push(this.get(prev.id)!);
-        }
-      }
-    });
-    return changed;
+    return this.remove(id);
   }
 
-  /** Move to Recently deleted. If it was the main one, a kept alternate is promoted. */
+  /** Move to Recently deleted. If that frees a slot in its day, a kept alternate fills it. */
   remove(id: string): Changed {
     const now = this.clock();
     const changed: Recording[] = [];
@@ -267,7 +264,7 @@ export class Repo {
       this.setRole(id, 'deleted', now);
       changed.push(this.get(id)!);
       if (rec.role === 'main') {
-        const alt = this.dayVersions(rec.day).find((r) => r.role === 'alt');
+        const alt = this.alts(rec.day)[0];
         if (alt) {
           this.setRole(alt.id, 'main', null);
           changed.push(this.get(alt.id)!);
@@ -278,35 +275,31 @@ export class Repo {
   }
 
   /**
-   * Bring a recording back from Recently deleted / replaced. It becomes the day's main
-   * recording; whatever was main stays as a kept alternate (nothing is lost either way).
+   * Bring a recording back from Recently deleted (or an old replaced take).
+   * It rejoins its day if there's room; otherwise it is kept as an alternate.
    */
   restore(id: string): Changed {
     const changed: Recording[] = [];
     this.db.transaction(() => {
       const rec = this.get(id);
       if (!rec || (rec.role !== 'deleted' && rec.role !== 'replaced')) return;
-      const current = this.main(rec.day);
-      if (current) {
-        this.setRole(current.id, 'alt', null);
-        changed.push(this.get(current.id)!);
-      }
-      this.setRole(id, 'main', null);
+      this.setRole(id, this.mainCount(rec.day) < MAX_PER_DAY ? 'main' : 'alt', null);
       changed.push(this.get(id)!);
     });
     return changed;
   }
 
-  /** Make a kept alternate the day's main recording (the old main becomes an alternate). */
+  /** Put a kept alternate into its day. If the day is full, it swaps places with the newest one. */
   makeMain(id: string): Changed {
     const changed: Recording[] = [];
     this.db.transaction(() => {
       const rec = this.get(id);
       if (!rec || rec.role === 'main') return;
-      const current = this.main(rec.day);
-      if (current) {
-        this.setRole(current.id, 'alt', null);
-        changed.push(this.get(current.id)!);
+      const mains = this.mains(rec.day);
+      if (mains.length >= MAX_PER_DAY) {
+        const out = mains[mains.length - 1];
+        this.setRole(out.id, 'alt', null);
+        changed.push(this.get(out.id)!);
       }
       this.setRole(id, 'main', null);
       changed.push(this.get(id)!);
@@ -354,14 +347,14 @@ export class Repo {
   /**
    * Merge a recording that came from somewhere else (backup, sidecar rebuild, crash recovery).
    * - same id already here → skipped (it's the same recording)
-   * - it claims "main" but the day already has a different main → kept as "alt"
+   * - it claims "main" but its day is already full → kept as "alt"
    * Never overwrites or drops anything that is already on the device.
    */
   merge(rec: Recording): 'added' | 'added-as-alt' | 'skipped' {
     let result: 'added' | 'added-as-alt' | 'skipped' = 'skipped';
     this.db.transaction(() => {
       if (this.get(rec.id)) return;
-      if (rec.role === 'main' && this.main(rec.day)) {
+      if (rec.role === 'main' && this.mainCount(rec.day) >= MAX_PER_DAY) {
         this.insertRaw({ ...rec, role: 'alt', removedAt: null });
         result = 'added-as-alt';
       } else {

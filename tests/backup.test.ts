@@ -113,8 +113,8 @@ describe('backup and restore', () => {
     const oldPhone = device('old');
     const a = await record(oldPhone, '2025-12-15', 200_000);
     const b = await record(oldPhone, '2026-12-15', 1_500_000);
-    const replaced = await record(oldPhone, '2026-12-15', 50_000); // re-recorded: b becomes "replaced"
-    expect(oldPhone.repo.get(b.id)!.role).toBe('replaced');
+    const replaced = await record(oldPhone, '2026-12-15', 50_000); // a second recording the same day
+    expect(oldPhone.repo.mainCount('2026-12-15')).toBe(2);
     const deleted = await record(oldPhone, '2026-01-01', 1000);
     oldPhone.repo.remove(deleted.id);
 
@@ -145,7 +145,7 @@ describe('backup and restore', () => {
       expect(r).toEqual(oldPhone.repo.get(x.id));
       expect(Buffer.from(fs.readFileSync(path.join(newPhone.root, x.seg))).equals(Buffer.from(x.data))).toBe(true);
     }
-    expect(newPhone.repo.main('2026-12-15')!.id).toBe(replaced.id);
+    expect(newPhone.repo.mains('2026-12-15').map((r) => r.id).sort()).toEqual([b.id, replaced.id].sort());
     expect(newPhone.repo.get(deleted.id)).toBeNull();
 
     // Restoring the same file again is a no-op
@@ -162,13 +162,13 @@ describe('backup and restore', () => {
     sink.close();
 
     const p2 = device('p2');
-    const mine = await record(p2, '2026-12-15', 20_000);
+    const mine = [await record(p2, '2026-12-15', 20_000), await record(p2, '2026-12-15', 21_000), await record(p2, '2026-12-15', 22_000)];
     const plan = await inspectBackup(fileSource(zipPath), p2.repo);
-    expect(plan.toAddAsAlt).toBe(1);
+    expect(plan.toAddAsAlt).toBe(1); // the day is already full
     const res = await applyRestore(plan, p2.repo, p2.dfs);
     expect(res.addedAsAlt).toBe(1);
-    expect(p2.repo.main('2026-12-15')!.id).toBe(mine.id);
-    expect(p2.repo.dayVersions('2026-12-15')).toHaveLength(2);
+    expect(p2.repo.mains('2026-12-15').map((r) => r.id)).toEqual(mine.map((m) => m.id));
+    expect(p2.repo.dayVersions('2026-12-15')).toHaveLength(4);
   });
 
   it('refuses when there is not enough space, changing nothing', async () => {

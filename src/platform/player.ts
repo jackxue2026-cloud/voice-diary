@@ -10,20 +10,27 @@ let active: { pause(): void } | null = null;
  * Plays a recording made of one or more segments as if it were a single track.
  * Only one recording plays at a time across the app.
  */
-export function useRecordingPlayer(rec: Recording | null) {
-  const uris = useMemo(() => (rec ? rec.segments.map((s) => new File(diaryRoot(), s).uri) : []), [rec?.id, rec?.segments.join('|')]);
-  const missing = useMemo(() => (rec ? rec.segments.some((s) => !new File(diaryRoot(), s).exists) : false), [uris]);
+export function useRecordingPlayer(input: Recording | Recording[] | null) {
+  const recs = input == null ? [] : Array.isArray(input) ? input : [input];
+  const key = recs.map((r) => r.id + ':' + r.segments.join('|')).join(',');
+  // Every audio file of every recording, in order, with an estimated length (refined once loaded).
+  const parts = useMemo(
+    () => recs.flatMap((r) => r.segments.map((s) => ({ uri: new File(diaryRoot(), s).uri, ms: r.durationMs / r.segments.length }))),
+    [key],
+  );
+  const uris = useMemo(() => parts.map((p) => p.uri), [parts]);
+  const missing = useMemo(() => recs.some((r) => r.segments.some((s) => !new File(diaryRoot(), s).exists)), [key]);
   const player = useAudioPlayer(uris[0] ? { uri: uris[0] } : null, { updateInterval: 100 });
   const status = useAudioPlayerStatus(player);
   const [index, setIndex] = useState(0);
   const [rate, setRateState] = useState(1);
   const segDur = useRef<number[]>([]);
   const wantPlay = useRef(false);
-  const total = rec?.durationMs ?? 0;
+  const total = recs.reduce((n, r) => n + r.durationMs, 0);
 
   // Segment boundaries: use stored durations split evenly when unknown, refined as segments load.
   useEffect(() => {
-    segDur.current = uris.map(() => (uris.length ? total / uris.length : 0));
+    segDur.current = parts.map((p) => p.ms);
     setIndex(0);
     wantPlay.current = false;
     if (uris[0]) player.replace({ uri: uris[0] });

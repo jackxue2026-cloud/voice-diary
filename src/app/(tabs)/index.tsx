@@ -2,19 +2,20 @@ import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Animated, AppState, Linking, Switch, TextInput, useWindowDimensions, View } from 'react-native';
+import { Alert, Animated, AppState, Linking, StyleSheet, Switch, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { addDays, dayKeyAt, isLateNight, onThisDayCandidates, parseDayKey, yearsBetween } from '../../core/dates';
 import { writeSidecars } from '../../core/library';
-import type { Mood, Recording } from '../../core/model';
+import { MAX_PER_DAY, type Mood, type Recording } from '../../core/model';
 import { useApp } from '../../platform/AppContext';
 import { capturePlace } from '../../platform/location';
 import { ensureMic, LOW_WARN_BYTES, useDiaryRecorder } from '../../platform/recorder';
 import { Paths } from 'expo-file-system';
 import { setImmersive } from '../../ui/chrome';
 import { CloseIcon, PauseIcon, MicIcon } from '../../ui/icons';
-import { Button, Sheet, Tap, TextButton, Toast, Txt } from '../../ui/kit';
-import { HOLD_BOX, HOLD_SIZE, HoldButton, LiveDot, LiveWave, Meta, MiniPlayer, MoodPicker, type HoldMode } from '../../ui/parts';
+import { Button, MoodDot, Sheet, Tap, TextButton, Toast, Txt } from '../../ui/kit';
+import { HOLD_BOX, HOLD_SIZE, HoldButton, LiveDot, MiniPlayer, MoodPicker, type HoldMode } from '../../ui/parts';
 import { DARK, radius, space, useTheme } from '../../ui/theme';
 
 /** Re-evaluate "today" when the app comes back or the clock crosses midnight. */
@@ -50,7 +51,6 @@ export default function Today() {
   const [holding, setHolding] = useState(false);
   const [locked, setLocked] = useState(false);
   const [cancelArmed, setCancelArmed] = useState(false);
-  const [rerecord, setRerecord] = useState(false);
   const starting = useRef<Promise<unknown> | null>(null);
   const releasedEarly = useRef<null | 'save' | 'cancel'>(null);
   const { height: H } = useWindowDimensions();
@@ -61,11 +61,13 @@ export default function Today() {
   }, [lateNight]);
 
   const targetDay = lateNight && asYesterday ? yesterday : today;
-  const todays = useMemo(() => repo.main(targetDay), [repo, targetDay, dataVersion]);
+  const todays = useMemo(() => repo.mains(targetDay), [repo, targetDay, dataVersion]);
+  const full = todays.length >= MAX_PER_DAY;
   const memory = useMemo(() => {
     const first = repo.stats().firstDay;
     if (!first) return null;
-    return repo.mainsForDays(onThisDayCandidates(today, parseDayKey(first).year))[0] ?? null;
+    const hit = repo.mainsForDays(onThisDayCandidates(today, parseDayKey(first).year))[0];
+    return hit ? repo.mains(hit.day) : null;
   }, [repo, today, dataVersion]);
 
   const active = holding || locked || rec.status !== 'idle';
@@ -82,7 +84,6 @@ export default function Today() {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     const r = await rec.finish();
     setLocked(false);
-    setRerecord(false);
     if (r === 'too-short') setToast(t('today.holdTooShort'));
     else if (r) setSaved(r);
   };
@@ -150,15 +151,8 @@ export default function Today() {
     ]);
   };
 
-  const askRerecord = () => {
-    Alert.alert(t('today.recordAgainTitle'), t('today.recordAgainBody'), [
-      { text: t('common.cancel'), style: 'cancel' },
-      { text: t('today.recordAgainOk'), onPress: () => setRerecord(true) },
-    ]);
-  };
-
   const mode: HoldMode = locked ? (rec.status === 'paused' ? 'paused' : 'locked') : holding || rec.status === 'recording' || rec.status === 'starting' ? 'holding' : 'idle';
-  const showButton = active || !todays || rerecord;
+  const showButton = active || !full;
 
   // The button never moves while your finger is on it, so it sits at the same spot in every state.
   const usable = H - insets.top;
@@ -172,7 +166,19 @@ export default function Today() {
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <StatusBar style={active ? 'light' : 'auto'} />
-      <Animated.View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: H, backgroundColor: DARK.bg, opacity: dark }} />
+      <Animated.View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: H, backgroundColor: '#07070A', opacity: dark }}>
+        {/* a deep red glow rising from behind the button */}
+        <Svg width="100%" height={H}>
+          <Defs>
+            <RadialGradient id="bgGlow" cx="50%" cy={`${Math.round((cy / H) * 100)}%`} rx="85%" ry="55%">
+              <Stop offset="0" stopColor="#3A0B10" />
+              <Stop offset="0.45" stopColor="#14070A" />
+              <Stop offset="1" stopColor="#07070A" />
+            </RadialGradient>
+          </Defs>
+          <Rect x="0" y="0" width="100%" height={H} fill="url(#bgGlow)" />
+        </Svg>
+      </Animated.View>
 
       {/* header */}
       <View style={{ paddingTop: insets.top + 18, paddingHorizontal: space.xl }}>
@@ -181,13 +187,12 @@ export default function Today() {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <LiveDot active={rec.status === 'recording'} />
               <Txt v="label" color={rec.status === 'paused' ? DARK.sub : '#FF6B62'}>
-                {rec.status === 'paused' ? t('today.paused') : t('today.recording')}
+                {rec.status === 'paused' ? t('today.paused') : todays.length ? t('today.recordingNth', { n: todays.length + 1 }) : t('today.recording')}
               </Txt>
             </View>
-            <Txt v="timer" color={DARK.ink} style={{ fontSize: 64, marginTop: 2 }} accessibilityLiveRegion="polite">
+            <Txt v="timer" color={DARK.ink} style={{ fontSize: 76, marginTop: 4 }} accessibilityLiveRegion="polite">
               {fmt.duration(rec.elapsedMs)}
             </Txt>
-            <LiveWave level={rec.level} active={rec.status === 'recording'} height={Math.min(96, Math.max(48, cy - HOLD_BOX / 2 - 70 - (insets.top + 130)))} />
             {(rec.interrupted || rec.stoppedForSpace) && (
               <Txt v="caption" color="#FF6B62" style={{ textAlign: 'center', marginTop: 6 }}>
                 {rec.stoppedForSpace ? t('today.noSpaceDuring') : t('today.interrupted')}
@@ -200,28 +205,42 @@ export default function Today() {
               {fmt.monthDay(targetDay)} · {fmt.weekday(targetDay)}
             </Txt>
             <Txt v="large" style={{ marginTop: 6 }}>
-              {todays && !rerecord ? t('today.headlineDone') : t('today.headlineEmpty')}
+              {full ? t('today.headlineFull') : todays.length ? t('today.headlineSome', { count: todays.length }) : t('today.headlineEmpty')}
             </Txt>
+            {todays.length > 0 && (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12 }}>
+                {Array.from({ length: MAX_PER_DAY }, (_, i) => (
+                  <View key={i} style={{ width: i < todays.length ? 22 : 8, height: 8, borderRadius: 4, backgroundColor: i < todays.length ? c.ink : c.line }} />
+                ))}
+                <Txt v="caption" color={c.sub} style={{ marginLeft: 6 }}>
+                  {full ? t('today.full') : t('today.left', { count: MAX_PER_DAY - todays.length })}
+                </Txt>
+              </View>
+            )}
           </>
         )}
       </View>
 
-      {/* today's recording, once there is one */}
-      {!active && todays && (
-        <View style={{ marginHorizontal: space.lg, marginTop: space.xl, backgroundColor: c.surface, borderRadius: radius.lg, padding: 16, paddingLeft: 18 }}>
-          <MiniPlayer
-            rec={todays}
-            header={
-              <Txt v="small" color={c.sub} style={{ fontWeight: '600' }}>
-                {t('today.yourVoiceToday')} · {fmt.time(todays.createdAt, todays.utcOffset)}
-              </Txt>
-            }
-            footer={
-              <Tap onPress={() => setSaved(todays)}>
-                {todays.mood || todays.place ? <Meta rec={todays} /> : <Txt v="small" color={c.sub}>{t('save.howWasToday')} ›</Txt>}
-              </Tap>
-            }
-          />
+      {/* today's recordings so far */}
+      {!active && todays.length > 0 && (
+        <View style={{ marginHorizontal: space.lg, marginTop: space.lg, backgroundColor: c.surface, borderRadius: radius.lg, paddingHorizontal: 16, paddingVertical: 4 }}>
+          {todays.map((r, i) => (
+            <View key={r.id} style={{ paddingVertical: 8, borderTopWidth: i ? StyleSheet.hairlineWidth : 0, borderTopColor: c.line }}>
+              <MiniPlayer
+                rec={r}
+                header={
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                    <Txt v="small" style={{ fontWeight: '600' }}>
+                      {t('today.clipN', { n: i + 1 })} · <Txt v="small" color={c.sub}>{fmt.time(r.createdAt, r.utcOffset)}</Txt>
+                    </Txt>
+                    <Tap onPress={() => setSaved(r)} hitSlop={10}>
+                      {r.mood ? <MoodDot color={c.mood[r.mood]} size={9} /> : <Txt v="small" color={c.sub}>{t('day.editMood')} ›</Txt>}
+                    </Tap>
+                  </View>
+                }
+              />
+            </View>
+          ))}
         </View>
       )}
 
@@ -243,15 +262,10 @@ export default function Today() {
       )}
 
       {/* captions under the button */}
-      <View style={{ position: 'absolute', left: space.xl, right: space.xl, top: showButton ? captionTop : cy - 40, alignItems: 'center' }} pointerEvents="box-none">
-        {!showButton ? (
-          <Tap onPress={askRerecord} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 12, paddingHorizontal: 20, borderRadius: radius.pill, borderWidth: 1, borderColor: c.line }}>
-            <MicIcon color={c.ink} size={18} strokeWidth={2} />
-            <Txt v="label">{t('today.recordAgain')}</Txt>
-          </Tap>
-        ) : mode === 'idle' ? (
+      <View style={{ position: 'absolute', left: space.xl, right: space.xl, top: showButton ? captionTop : cy + 40, alignItems: 'center' }} pointerEvents="box-none">
+        {!showButton ? null : mode === 'idle' ? (
           <>
-            <Txt v="heading">{t('today.holdToTalk')}</Txt>
+            <Txt v="heading">{todays.length ? t('today.holdMore') : t('today.holdToTalk')}</Txt>
             <Txt v="caption" color={c.sub} style={{ marginTop: 6 }}>
               {t('today.holdHint')}
             </Txt>
@@ -270,7 +284,7 @@ export default function Today() {
           </>
         )}
 
-        {!active && lateNight && (!todays || asYesterday) && (
+        {!active && lateNight && (!todays.length || asYesterday) && (
           <Tap
             onPress={() => setAsYesterday((v) => !v)}
             accessibilityRole="switch"
@@ -308,18 +322,20 @@ export default function Today() {
       )}
 
       {/* a year ago today */}
-      {!active && memory && !problem && cardRoom >= 96 && (
-        <Tap onPress={() => router.push(`/day/${memory.day}`)} style={{ position: 'absolute', left: space.lg, right: space.lg, bottom: 16, backgroundColor: c.surface, borderRadius: radius.lg, padding: 16, paddingLeft: 18 }}>
+      {!active && memory && !problem && cardRoom >= 96 && todays.length < 2 && (
+        <Tap onPress={() => router.push(`/day/${memory[0].day}`)} style={{ position: 'absolute', left: space.lg, right: space.lg, bottom: 16, backgroundColor: c.surface, borderRadius: radius.lg, padding: 16, paddingLeft: 18 }}>
           <MiniPlayer
-            rec={memory}
+            recs={memory}
             header={
               <Txt v="small" color={c.sub} style={{ fontWeight: '600' }} numberOfLines={1}>
-                {t('today.onThisDay', { count: Math.max(1, yearsBetween(memory.day, today)) })} · {fmt.dayShort(memory.day)}
+                {t('today.onThisDay', { count: Math.max(1, yearsBetween(memory[0].day, today)) })} · {fmt.dayShort(memory[0].day)}
               </Txt>
             }
             footer={
               <Txt v="small" color={c.sub} numberOfLines={1}>
-                {[fmt.duration(memory.durationMs), memory.mood ? t(`mood.${memory.mood}`) : null, memory.place?.name].filter(Boolean).join(' · ')}
+                {[fmt.duration(memory.reduce((n, r) => n + r.durationMs, 0)), memory.length > 1 ? t('day.clips', { count: memory.length, total: '' }).replace(/ · .*$/, '') : null, memory.find((r) => r.mood)?.mood ? t(`mood.${memory.find((r) => r.mood)!.mood}`) : null, memory.find((r) => r.place)?.place?.name]
+                  .filter(Boolean)
+                  .join(' · ')}
               </Txt>
             }
           />

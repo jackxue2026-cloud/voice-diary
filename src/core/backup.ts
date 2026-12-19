@@ -1,5 +1,5 @@
 import { writeSidecars, type DiaryFS } from './library';
-import type { Recording } from './model';
+import { MAX_PER_DAY, type Recording } from './model';
 import type { Repo } from './repo';
 import { fromJSON, toJSON, type RecordingJSON } from './serialize';
 import { ZipReader, ZipWriter, type ByteSink, type ByteSource } from './zip';
@@ -147,14 +147,15 @@ export async function inspectBackup(src: ByteSource, repo: Repo): Promise<Restor
     toAddAsAlt = 0,
     alreadyHere = 0,
     bytesNeeded = 0;
-  const mainDays = new Set<string>();
+  const pending = new Map<string, number>(); // day → mains this restore will add
   for (const r of recordings) {
     if (repo.get(r.id)) {
       alreadyHere++;
       continue;
     }
-    const conflict = r.role === 'main' && (repo.main(r.day) != null || mainDays.has(r.day));
-    if (r.role === 'main') mainDays.add(r.day);
+    const used = repo.mainCount(r.day) + (pending.get(r.day) ?? 0);
+    const conflict = r.role === 'main' && used >= MAX_PER_DAY;
+    if (r.role === 'main' && !conflict) pending.set(r.day, (pending.get(r.day) ?? 0) + 1);
     if (conflict) toAddAsAlt++;
     else toAdd++;
     for (const s of r.segments) bytesNeeded += reader.find(AUDIO_PREFIX + s)!.size;

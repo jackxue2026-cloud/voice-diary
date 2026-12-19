@@ -4,7 +4,7 @@ import { fromJSON, toJSON } from '../src/core/serialize';
 import { Repo } from '../src/core/repo';
 import { migrate } from '../src/core/sql';
 import { nodeDriver } from './helpers/nodeDriver';
-import { rec } from './repo.test';
+import { rec } from './helpers/rec';
 
 describe('peaks', () => {
   it('encodes to fixed buckets taking the loudest sample', () => {

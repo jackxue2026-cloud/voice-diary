@@ -1,27 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { RETENTION_MS, type Recording } from '../src/core/model';
+import { MAX_PER_DAY, RETENTION_MS } from '../src/core/model';
+import { rec } from './helpers/rec';
 import { Repo } from '../src/core/repo';
 import { migrate, MIGRATIONS, NewerSchemaError } from '../src/core/sql';
 import { nodeDriver } from './helpers/nodeDriver';
-
-let seq = 0;
-export function rec(day: string, extra: Partial<Recording> = {}): Omit<Recording, 'role' | 'removedAt' | 'updatedAt' | 'peaks'> & { peaks?: string | null } {
-  const id = `rec${String(++seq).padStart(6, '0')}`;
-  return {
-    id,
-    day,
-    createdAt: Date.parse(`${day}T12:00:00Z`),
-    timeZone: 'Asia/Taipei',
-    utcOffset: 480,
-    durationMs: 60000,
-    bytes: 1000,
-    segments: [`x/${id}.m4a`],
-    mood: null,
-    moodWord: null,
-    place: null,
-    ...extra,
-  };
-}
 
 function setup(now = { t: Date.parse('2026-12-15T00:00:00Z') }) {
   const db = nodeDriver();
@@ -43,64 +25,85 @@ describe('migrations', () => {
   });
 });
 
-describe('one recording per day, nothing lost', () => {
-  it('re-recording keeps the previous take recoverable', () => {
-    const { repo } = setup();
-    const a = rec('2026-12-15');
-    const b = rec('2026-12-15');
-    repo.addAsMain(a);
-    const changed = repo.addAsMain(b);
-    expect(changed.map((r) => [r.id, r.role])).toEqual([
-      [a.id, 'replaced'],
-      [b.id, 'main'],
-    ]);
-    expect(repo.main('2026-12-15')!.id).toBe(b.id);
-    expect(repo.trash().map((r) => r.id)).toEqual([a.id]);
+describe('up to three recordings a day, nothing lost', () => {
+  it('a day keeps up to three recordings in the order they were made', () => {
+    const { repo, now } = setup();
+    const ids = [0, 1, 2].map(() => {
+      const r = rec('2026-12-15', { createdAt: (now.t += 1000) });
+      repo.addAsMain(r);
+      return r.id;
+    });
+    expect(repo.mains('2026-12-15').map((r) => r.id)).toEqual(ids);
+    expect(repo.mainCount('2026-12-15')).toBe(MAX_PER_DAY);
+    expect(repo.main('2026-12-15')!.id).toBe(ids[0]);
+    const s = repo.summaries('2026-12-15', '2026-12-15')[0];
+    expect([s.count, s.durationMs]).toEqual([3, 180000]);
+    expect(repo.stats()).toMatchObject({ count: 3, days: 1 });
+    expect(repo.years()).toEqual([{ year: 2026, count: 1 }]);
   });
 
-  it('discarding a new take brings the old one back', () => {
+  it('a fourth one (which the app does not offer) is kept as an alternate, never dropped', () => {
+    const { repo } = setup();
+    for (let i = 0; i < 3; i++) repo.addAsMain(rec('2026-12-15'));
+    const extra = rec('2026-12-15');
+    expect(repo.addAsMain(extra)[0].role).toBe('alt');
+    expect(repo.mainCount('2026-12-15')).toBe(3);
+  });
+
+  it('discarding a new take moves only that one to Recently deleted', () => {
     const { repo } = setup();
     const a = rec('2026-12-15');
     const b = rec('2026-12-15');
     repo.addAsMain(a);
     repo.addAsMain(b);
     repo.discardTake(b.id);
-    expect(repo.main('2026-12-15')!.id).toBe(a.id);
+    expect(repo.mains('2026-12-15').map((r) => r.id)).toEqual([a.id]);
     expect(repo.get(b.id)!.role).toBe('deleted');
   });
 
-  it('restoring a replaced take swaps it back and keeps the other as alternate', () => {
+  it('restoring rejoins the day when there is room, otherwise keeps it as an alternate', () => {
     const { repo } = setup();
     const a = rec('2026-12-15');
-    const b = rec('2026-12-15');
     repo.addAsMain(a);
-    repo.addAsMain(b);
-    repo.restore(a.id);
-    expect(repo.main('2026-12-15')!.id).toBe(a.id);
-    expect(repo.get(b.id)!.role).toBe('alt');
-    expect(repo.dayVersions('2026-12-15').map((r) => r.id)).toEqual([a.id, b.id]);
-  });
-
-  it('deleting the main promotes a kept alternate', () => {
-    const { repo } = setup();
-    const a = rec('2026-12-15');
-    const b = rec('2026-12-15');
-    repo.addAsMain(a);
-    repo.addAsMain(b);
-    repo.restore(a.id); // a main, b alt
     repo.remove(a.id);
-    expect(repo.main('2026-12-15')!.id).toBe(b.id);
+    repo.restore(a.id);
+    expect(repo.get(a.id)!.role).toBe('main');
+    repo.remove(a.id);
+    for (let i = 0; i < 3; i++) repo.addAsMain(rec('2026-12-15'));
+    repo.restore(a.id);
+    expect(repo.get(a.id)!.role).toBe('alt');
   });
 
-  it('database enforces at most one main per day', () => {
+  it('deleting one of a full day lets a kept alternate fill the slot', () => {
+    const { repo } = setup();
+    const full = [0, 1, 2].map(() => rec('2026-12-15'));
+    full.forEach((r) => repo.addAsMain(r));
+    const extra = rec('2026-12-15');
+    repo.addAsMain(extra); // alt
+    repo.remove(full[1].id);
+    expect(repo.get(extra.id)!.role).toBe('main');
+    expect(repo.mainCount('2026-12-15')).toBe(3);
+  });
+
+  it('making an alternate part of a full day swaps it with the newest one', () => {
+    const { repo, now } = setup();
+    const full = [0, 1, 2].map(() => rec('2026-12-15', { createdAt: (now.t += 1000) }));
+    full.forEach((r) => repo.addAsMain(r));
+    const extra = rec('2026-12-15', { createdAt: (now.t += 1000) });
+    repo.addAsMain(extra);
+    repo.makeMain(extra.id);
+    expect(repo.get(extra.id)!.role).toBe('main');
+    expect(repo.get(full[2].id)!.role).toBe('alt');
+  });
+
+  it('a database from the one-per-day version upgrades and accepts more', () => {
     const { db, repo } = setup();
     repo.addAsMain(rec('2026-12-15'));
-    expect(() =>
-      db.run(
-        `INSERT INTO recordings (id, day, role, created_at, time_zone, utc_offset, duration_ms, bytes, segments, updated_at)
-         VALUES ('zzzzzz','2026-12-15','main',0,'UTC',0,0,0,'[]',0)`,
-      ),
-    ).toThrow();
+    db.run(
+      `INSERT INTO recordings (id, day, role, created_at, time_zone, utc_offset, duration_ms, bytes, segments, updated_at)
+       VALUES ('zzzzzz','2026-12-15','main',0,'UTC',0,0,0,'[]',0)`,
+    );
+    expect(repo.mainCount('2026-12-15')).toBe(2);
   });
 
   it('trash expires after 30 days, not before', () => {
@@ -130,15 +133,17 @@ describe('one recording per day, nothing lost', () => {
 });
 
 describe('merge from elsewhere', () => {
-  it('never overwrites and keeps conflicting days as alternates', () => {
+  it('never overwrites: joins the day if there is room, otherwise kept as an alternate', () => {
     const { repo } = setup();
     const local = rec('2026-12-15');
     repo.addAsMain(local);
     const incoming = { ...rec('2026-12-15'), peaks: null, role: 'main' as const, removedAt: null, updatedAt: 0 };
-    expect(repo.merge(incoming)).toBe('added-as-alt');
+    expect(repo.merge(incoming)).toBe('added');
     expect(repo.merge(incoming)).toBe('skipped');
+    repo.addAsMain(rec('2026-12-15'));
+    const late = { ...rec('2026-12-15'), peaks: null, role: 'main' as const, removedAt: null, updatedAt: 0 };
+    expect(repo.merge(late)).toBe('added-as-alt');
     expect(repo.main('2026-12-15')!.id).toBe(local.id);
-    expect(repo.get(incoming.id)!.role).toBe('alt');
   });
 });
 

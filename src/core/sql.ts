@@ -42,6 +42,9 @@ export const MIGRATIONS: string[] = [
   `,
   // v2: waveform outline per recording
   `ALTER TABLE recordings ADD COLUMN peaks TEXT;`,
+  // v3: a day can hold up to three recordings (the per-day limit lives in Repo)
+  `DROP INDEX IF EXISTS idx_one_main_per_day;
+   CREATE INDEX IF NOT EXISTS idx_recordings_day_role ON recordings(day, role);`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

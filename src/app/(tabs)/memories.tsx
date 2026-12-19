@@ -65,7 +65,9 @@ export default function Memories() {
 
   // Show the chosen day, or the latest recorded day in the month.
   const shownDay = selected && monthDays.has(selected) ? selected : [...monthDays.keys()].sort().pop() ?? null;
-  const shown = useMemo(() => (shownDay ? repo.main(shownDay) : null), [repo, shownDay, dataVersion]);
+  const shownRecs = useMemo(() => (shownDay ? repo.mains(shownDay) : []), [repo, shownDay, dataVersion]);
+  const shown = shownRecs[0] ?? null;
+  const shownSum = shownDay ? monthDays.get(shownDay) : undefined;
 
   const places = useMemo(() => repo.places(), [repo, dataVersion]);
   const filtering = mood !== null || place !== null;
@@ -185,8 +187,8 @@ export default function Memories() {
           {shown && (
             <Tap onPress={() => router.push(`/day/${shown.day}`)} style={{ marginTop: space.sm, backgroundColor: c.surface, borderRadius: radius.lg, padding: 16, paddingLeft: 18 }}>
               <MiniPlayer
-                key={shown.id}
-                rec={shown}
+                key={shown.day}
+                recs={shownRecs}
                 header={
                   <Txt v="label" style={{ fontWeight: '600' }}>
                     {fmt.monthDay(shown.day)} · {fmt.weekday(shown.day)}
@@ -194,7 +196,13 @@ export default function Memories() {
                 }
                 footer={
                   <Txt v="small" color={c.sub} numberOfLines={1}>
-                    {[fmt.duration(shown.durationMs), shown.mood ? t(`mood.${shown.mood}`) : null, shown.place?.name].filter(Boolean).join(' · ')}
+                    {[
+                      shownRecs.length > 1 ? t('day.clips', { count: shownRecs.length, total: fmt.duration(shownSum?.durationMs ?? 0) }) : fmt.duration(shown.durationMs),
+                      shownSum?.mood ? t(`mood.${shownSum.mood}`) : null,
+                      shownRecs.find((r) => r.place)?.place?.name,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </Txt>
                 }
               />

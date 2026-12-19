@@ -16,7 +16,11 @@ export default function Day() {
   const params = useLocalSearchParams<{ day: string }>();
   const day = isValidDayKey(params.day) ? params.day : dayKeyAt(new Date());
   const versions = useMemo(() => repo.dayVersions(day), [repo, day, dataVersion]);
-  const main = versions.find((v) => v.role === 'main') ?? null;
+  const mains = versions.filter((v) => v.role === 'main');
+  const main = mains[0] ?? null;
+  // The day's mood is the one most recently chosen on any of its recordings; editing it here sets the whole day.
+  const moodRec = [...mains].filter((m) => m.mood || m.moodWord).sort((a, b) => b.updatedAt - a.updatedAt)[0] ?? main;
+  const [active, setActive] = useState(0);
   const alts = versions.filter((v) => v.role === 'alt');
   const prev = useMemo(() => repo.adjacentDay(day, -1), [repo, day, dataVersion]);
   const next = useMemo(() => repo.adjacentDay(day, 1), [repo, day, dataVersion]);
@@ -63,16 +67,16 @@ export default function Day() {
           </Txt>
         ) : (
           <>
-            <Chips rec={main} />
+            <Chips recs={mains} mood={moodRec} />
             <View style={{ marginTop: 48 }}>
-              <Player key={main.id} rec={main} />
+              <Player key={mains.map((m) => m.id).join(',')} recs={mains} onActive={setActive} />
             </View>
 
             <Txt v="heading" style={{ marginTop: space.xxl, marginBottom: space.md }}>
               {t('day.editMood')}
             </Txt>
-            <MoodPicker value={main.mood} onChange={(m) => persist(repo.setMood(main.id, m))} size={34} />
-            <MoodWord key={main.id} rec={main} onSave={(w) => persist(repo.setMood(main.id, main.mood, w))} />
+            <MoodPicker value={moodRec!.mood} onChange={(m) => persist(mains.flatMap((r) => repo.setMood(r.id, m)))} size={34} />
+            <MoodWord key={day} rec={moodRec!} onSave={(w) => persist(mains.flatMap((r) => repo.setMood(r.id, moodRec!.mood, w)))} />
 
             {alts.length > 0 && (
               <View style={{ marginTop: space.xxl }}>
@@ -102,7 +106,11 @@ export default function Day() {
             )}
 
             <View style={{ alignItems: 'center', marginTop: space.xxl }}>
-              <TextButton label={t('day.delete')} onPress={() => del(main)} color={c.danger} />
+              <TextButton
+                label={mains.length > 1 ? t('day.deleteClip', { n: Math.min(active, mains.length - 1) + 1 }) : t('day.delete')}
+                onPress={() => del(mains[Math.min(active, mains.length - 1)])}
+                color={c.danger}
+              />
             </View>
           </>
         )}
@@ -111,19 +119,22 @@ export default function Day() {
   );
 }
 
-function Chips({ rec }: { rec: Recording }) {
+function Chips({ recs, mood }: { recs: Recording[]; mood: Recording | null }) {
   const c = useTheme();
   const { t, fmt } = useApp();
+  const rec = recs[0];
   const here = utcOffsetMinutes(new Date(rec.createdAt));
   const time = fmt.time(rec.createdAt, rec.utcOffset) + (here === rec.utcOffset ? '' : ` (${formatOffset(rec.utcOffset)})`);
+  const total = recs.reduce((n, r) => n + r.durationMs, 0);
   const chip = { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 6, paddingVertical: 6, paddingHorizontal: 11, borderRadius: radius.pill, backgroundColor: c.surface };
-  const place = rec.place?.name ?? (rec.place?.lat != null ? `${rec.place.lat.toFixed(3)}, ${rec.place.lon?.toFixed(3)}` : null);
+  const withPlace = recs.find((r) => r.place);
+  const place = withPlace?.place?.name ?? (withPlace?.place?.lat != null ? `${withPlace.place.lat.toFixed(3)}, ${withPlace.place.lon?.toFixed(3)}` : null);
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: space.lg }}>
-      {rec.mood && (
+      {mood?.mood && (
         <View style={chip}>
-          <MoodDot color={c.mood[rec.mood]} size={9} />
-          <Txt v="caption" style={{ fontWeight: '500' }}>{rec.moodWord ? `${t(`mood.${rec.mood}`)} · ${rec.moodWord}` : t(`mood.${rec.mood}`)}</Txt>
+          <MoodDot color={c.mood[mood.mood]} size={9} />
+          <Txt v="caption" style={{ fontWeight: '500' }}>{mood.moodWord ? `${t(`mood.${mood.mood}`)} · ${mood.moodWord}` : t(`mood.${mood.mood}`)}</Txt>
         </View>
       )}
       {place && (
@@ -133,7 +144,9 @@ function Chips({ rec }: { rec: Recording }) {
         </View>
       )}
       <View style={chip}>
-        <Txt v="caption" style={{ fontWeight: '500', fontVariant: ['tabular-nums'] }}>{time} · {fmt.duration(rec.durationMs)}</Txt>
+        <Txt v="caption" style={{ fontWeight: '500', fontVariant: ['tabular-nums'] }}>
+          {recs.length > 1 ? t('day.clips', { count: recs.length, total: fmt.duration(total) }) : `${time} · ${fmt.duration(total)}`}
+        </Txt>
       </View>
     </View>
   );

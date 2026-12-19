@@ -7,6 +7,7 @@ import { peaksFor } from '../core/peaks';
 import type { DaySummary } from '../core/repo';
 import { useApp } from '../platform/AppContext';
 import { useRecordingPlayer } from '../platform/player';
+import Svg, { Circle, Defs, Line, LinearGradient, RadialGradient, Stop } from 'react-native-svg';
 import { LockIcon, MicIcon, PauseIcon, PlayIcon, SkipIcon } from './icons';
 import { MoodDot, Tap, Txt } from './kit';
 import { DARK, radius, space, useTheme } from './theme';
@@ -189,6 +190,9 @@ export function HoldButton({
           transform: [{ scale: breathe.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1.02] }) }],
         }}
       />
+      <Animated.View pointerEvents="none" style={{ position: 'absolute', width: HOLD_BOX, height: HOLD_BOX, transform: [{ translateX: slide }] }}>
+        <RadialWave level={level} active={live} />
+      </Animated.View>
       {ripple.map((r, i) => (
         <Animated.View
           key={i}
@@ -201,7 +205,7 @@ export function HoldButton({
             borderWidth: 1.5,
             borderColor: c.rec,
             backgroundColor: c.rec,
-            opacity: r.interpolate({ inputRange: [0, 0.1, 1], outputRange: [0, 0.28, 0] }),
+            opacity: r.interpolate({ inputRange: [0, 0.1, 1], outputRange: [0, 0.14, 0] }),
             transform: [{ translateX: slide }, { scale: Animated.add(r.interpolate({ inputRange: [0, 1], outputRange: [1, 2.3] }), Animated.multiply(lvl, 0.3)) }],
           }}
         />
@@ -210,7 +214,7 @@ export function HoldButton({
       {/* lock target, appears above the button while holding */}
       <Animated.View
         pointerEvents="none"
-        style={{ position: 'absolute', top: -86, alignItems: 'center', opacity: mode === 'holding' ? press : 0, transform: [{ translateY: press.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] }}
+        style={{ position: 'absolute', top: -122, alignItems: 'center', opacity: mode === 'holding' ? press : 0, transform: [{ translateY: press.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] }}
       >
         <View style={{ width: 52, height: 92, borderRadius: 26, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', alignItems: 'center', paddingTop: 14 }}>
           <Animated.View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 92, backgroundColor: 'rgba(255,255,255,0.16)', transform: [{ translateY: lift.interpolate({ inputRange: [0, 1], outputRange: [92, 0] }) }] }} />
@@ -253,6 +257,80 @@ export function HoldButton({
         </Animated.View>
       </View>
     </View>
+  );
+}
+
+/**
+ * A ring of bars around the record button that leaps outward with your voice:
+ * red to pink, with a soft glow behind. Calm when you're quiet, alive when you speak.
+ */
+export function RadialWave({ level, active, size = HOLD_BOX, inner = HOLD_SIZE / 2 + 14, bars = 72 }: { level: number; active: boolean; size?: number; inner?: number; bars?: number }) {
+  const [, setFrame] = useState(0);
+  const smooth = useRef(0);
+  const latest = useRef(level);
+  latest.current = level;
+  const lens = useRef<number[]>(Array(bars).fill(0));
+  // Each bar has its own slowly drifting "voice shape", so the ring ripples instead of pulsing as one.
+  const phase = useMemo(() => Array.from({ length: bars }, (_, i) => [Math.sin(i * 12.9898) * 43758.5453 % 1, (i * 0.37) % 1]), [bars]);
+
+  useEffect(() => {
+    if (!active) {
+      lens.current = lens.current.map(() => 0);
+      setFrame((f) => f + 1);
+      return;
+    }
+    const id = setInterval(() => {
+      const target = Math.pow(Math.max(0, Math.min(1, latest.current)), 0.75);
+      smooth.current += (target - smooth.current) * (target > smooth.current ? 0.6 : 0.18);
+      const tm = Date.now() / 1000;
+      const max = size / 2 - inner - 6;
+      lens.current = lens.current.map((prev, i) => {
+        const a = (i / bars) * Math.PI * 2;
+        const shape = 0.45 + 0.55 * Math.abs(Math.sin(a * 3 + tm * 1.7 + phase[i][0] * 6) * Math.cos(a * 2 - tm * 1.1 + phase[i][1] * 6));
+        const want = 6 + max * Math.min(1, smooth.current * shape * 1.35 * (0.7 + Math.random() * 0.6));
+        return prev + (want - prev) * (want > prev ? 0.65 : 0.25);
+      });
+      setFrame((f) => f + 1);
+    }, 50);
+    return () => clearInterval(id);
+  }, [active, size, inner, bars]);
+
+  const c0 = size / 2;
+  return (
+    <Svg width={size} height={size} pointerEvents="none" style={{ position: 'absolute' }}>
+      <Defs>
+        <LinearGradient id="rw" x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0" stopColor="#FFB199" />
+          <Stop offset="0.5" stopColor="#FF453A" />
+          <Stop offset="1" stopColor="#FF2D78" />
+        </LinearGradient>
+        <RadialGradient id="glow" cx="50%" cy="50%" r="50%">
+          <Stop offset="0" stopColor="#FF453A" stopOpacity={0.55} />
+          <Stop offset="0.55" stopColor="#FF453A" stopOpacity={0.18} />
+          <Stop offset="1" stopColor="#FF453A" stopOpacity={0} />
+        </RadialGradient>
+      </Defs>
+      <Circle cx={c0} cy={c0} r={inner + 10 + smooth.current * 40} fill="url(#glow)" opacity={active ? 1 : 0} />
+      {active &&
+        lens.current.map((L, i) => {
+          const a = (i / bars) * Math.PI * 2 - Math.PI / 2;
+          const cos = Math.cos(a);
+          const sin = Math.sin(a);
+          return (
+            <Line
+              key={i}
+              x1={c0 + cos * inner}
+              y1={c0 + sin * inner}
+              x2={c0 + cos * (inner + L)}
+              y2={c0 + sin * (inner + L)}
+              stroke="url(#rw)"
+              strokeWidth={4}
+              strokeLinecap="round"
+              opacity={0.5 + 0.5 * Math.min(1, L / 50)}
+            />
+          );
+        })}
+    </Svg>
   );
 }
 
@@ -374,7 +452,7 @@ export function PlayButton({ playing, onPress, size = 52 }: { playing: boolean; 
  * Seeks when you let go (like Voice Memos); while playing, the playhead glides between updates.
  */
 export function WaveScrubber({
-  rec,
+  recs,
   position,
   duration,
   onSeek,
@@ -384,7 +462,7 @@ export function WaveScrubber({
   playhead = true,
   onScrub,
 }: {
-  rec: Recording;
+  recs: Recording[];
   position: number;
   duration: number;
   onSeek(ms: number): void;
@@ -396,7 +474,20 @@ export function WaveScrubber({
 }) {
   const c = useTheme();
   const { t, fmt } = useApp();
-  const levels = useMemo(() => peaksFor(rec.peaks, rec.id, bars), [rec.peaks, rec.id, bars]);
+  // Bars are shared out by length; a small gap marks where one recording ends and the next begins.
+  const { levels, breaks } = useMemo(() => {
+    const total = recs.reduce((n, r) => n + Math.max(1, r.durationMs), 0) || 1;
+    const lv: number[] = [];
+    const br = new Set<number>();
+    recs.forEach((r, i) => {
+      const n = i === recs.length - 1 ? bars - lv.length : Math.max(3, Math.round((bars * Math.max(1, r.durationMs)) / total));
+      lv.push(...peaksFor(r.peaks, r.id, Math.max(1, n)));
+      if (i < recs.length - 1) br.add(lv.length - 1);
+    });
+    return { levels: lv.slice(0, Math.max(bars, lv.length)), breaks: br };
+  }, [recs.map((r) => r.id + (r.peaks ?? '')).join(','), bars]);
+  const n = levels.length;
+  const breakGap = 10;
   const [w, setW] = useState(0);
   const [drag, setDrag] = useState<number | null>(null);
   const left = useRef(0);
@@ -451,7 +542,7 @@ export function WaveScrubber({
     if (e.nativeEvent.actionName === 'decrement') onSeek(Math.max(0, position - step));
   };
 
-  const gap = w ? (w - bars * barWidth) / (bars - 1) : 2;
+  const gap = w ? (w - n * barWidth - breaks.size * breakGap) / (n - 1) : 2;
   return (
     <View
       ref={box as never}
@@ -470,7 +561,7 @@ export function WaveScrubber({
     >
       <View style={{ height, flexDirection: 'row', alignItems: 'center', gap: Math.max(1, gap) }} pointerEvents="none">
         {levels.map((v, i) => (
-          <View key={i} style={{ width: barWidth, height: Math.max(barWidth, v * height), borderRadius: barWidth / 2, backgroundColor: (i + 0.5) / bars <= frac ? c.ink : c.faint, opacity: (i + 0.5) / bars <= frac ? 1 : 0.55 }} />
+          <View key={i} style={{ width: barWidth, height: Math.max(barWidth, v * height), borderRadius: barWidth / 2, marginRight: breaks.has(i) ? breakGap : 0, backgroundColor: (i + 0.5) / n <= frac ? c.ink : c.faint, opacity: (i + 0.5) / n <= frac ? 1 : 0.55 }} />
         ))}
       </View>
       {playhead && w > 0 && (
@@ -483,12 +574,17 @@ export function WaveScrubber({
   );
 }
 
-/** Full player: waveform scrubber, times, skip ±15 s, play, speed. */
-export function Player({ rec }: { rec: Recording }) {
+/** Full player: the day's recordings as one waveform, times, skip ±15 s, play, speed, and a chip per recording. */
+export function Player({ recs, onActive }: { recs: Recording[]; onActive?(i: number): void }) {
   const c = useTheme();
   const { fmt, t } = useApp();
-  const p = useRecordingPlayer(rec);
+  const p = useRecordingPlayer(recs);
   const [scrub, setScrub] = useState<number | null>(null);
+  const shown = scrub ?? p.position;
+  const starts = recs.reduce<number[]>((acc, r, i) => [...acc, i ? acc[i - 1] + recs[i - 1].durationMs : 0], []);
+  let active = 0;
+  starts.forEach((s0, i) => shown >= s0 - 1 && (active = i));
+  useEffect(() => onActive?.(active), [active]);
   if (p.missing) {
     return (
       <Txt v="caption" color={c.danger}>
@@ -496,10 +592,9 @@ export function Player({ rec }: { rec: Recording }) {
       </Txt>
     );
   }
-  const shown = scrub ?? p.position;
   return (
     <View>
-      <WaveScrubber rec={rec} position={p.position} duration={p.duration} onSeek={p.seek} onScrub={setScrub} />
+      <WaveScrubber recs={recs} position={p.position} duration={p.duration} onSeek={p.seek} onScrub={setScrub} />
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
         <Txt v="caption" color={c.ink} style={{ fontVariant: ['tabular-nums'], fontWeight: '500' }}>
           {fmt.duration(shown)}
@@ -524,15 +619,33 @@ export function Player({ rec }: { rec: Recording }) {
           </Txt>
         </Tap>
       </View>
+      {recs.length > 1 && (
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: space.xl }}>
+          {recs.map((r, i) => {
+            const on = i === active;
+            return (
+              <Tap key={r.id} haptic onPress={() => p.seek(starts[i] + 1)} accessibilityRole="button" style={{ flex: 1, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 14, backgroundColor: on ? c.ink : c.surface }}>
+                <Txt v="caption" color={on ? c.bg : c.ink} style={{ fontWeight: '600' }}>
+                  {t('today.clipN', { n: i + 1 })}
+                </Txt>
+                <Txt v="small" color={on ? c.bg : c.sub} style={{ marginTop: 2, opacity: 0.8, fontVariant: ['tabular-nums'] }} numberOfLines={1}>
+                  {fmt.time(r.createdAt, r.utcOffset)} · {fmt.duration(r.durationMs)}
+                </Txt>
+              </Tap>
+            );
+          })}
+        </View>
+      )}
     </View>
   );
 }
 
 /** Card-sized player: mini waveform you can drag, plus a round play button. */
-export function MiniPlayer({ rec, header, footer }: { rec: Recording; header?: ReactNode; footer?: ReactNode }) {
+export function MiniPlayer({ rec, recs, header, footer }: { rec?: Recording; recs?: Recording[]; header?: ReactNode; footer?: ReactNode }) {
   const c = useTheme();
   const { t } = useApp();
-  const p = useRecordingPlayer(rec);
+  const list = recs ?? (rec ? [rec] : []);
+  const p = useRecordingPlayer(list);
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
       <View style={{ flex: 1, minWidth: 0 }}>
@@ -543,7 +656,7 @@ export function MiniPlayer({ rec, header, footer }: { rec: Recording; header?: R
           </Txt>
         ) : (
           <View style={{ marginVertical: 8 }}>
-            <WaveScrubber rec={rec} position={p.position} duration={p.duration} onSeek={p.seek} height={26} bars={34} barWidth={3} playhead={false} />
+            <WaveScrubber recs={list} position={p.position} duration={p.duration} onSeek={p.seek} height={26} bars={34} barWidth={3} playhead={false} />
           </View>
         )}
         {footer}

@@ -39,11 +39,11 @@ export async function openDiaryDb(): Promise<{ db: SqlDriver; recreated: boolean
   migrate(db);
   const params = new URLSearchParams(globalThis.location?.search ?? '');
   if (params.get('lang')) db.run(`INSERT INTO settings VALUES ('language', ?)`, [params.get('lang')!]);
-  if (params.get('empty') !== '1') seed(new Repo(db), params.get('today') === '1');
+  if (params.get('empty') !== '1') seed(new Repo(db), params.get('today') === '1', Number(params.get('clips') ?? 0));
   return { db, recreated: false };
 }
 
-function seed(repo: Repo, includeToday: boolean) {
+function seed(repo: Repo, includeToday: boolean, clipsToday = 0) {
   let x = 42;
   const rnd = () => ((x = (x * 1103515245 + 12345) >>> 0) / 2 ** 32);
   const places = ['大安区, 台北市', '信义区, 台北市', '涩谷区, 东京都', '鼓浪屿, 厦门市', 'Brooklyn, New York', '大安区, 台北市'];
@@ -51,14 +51,15 @@ function seed(repo: Repo, includeToday: boolean) {
   const today = dayKeyAt(new Date());
   let d = '2025-01-01';
   let i = 0;
-  while (d < today || (includeToday && d === today)) {
-    if (rnd() < 0.72 || d.endsWith('-12-15')) {
-      const mood = rnd() < 0.15 ? null : ((1 + Math.floor(rnd() * rnd() * 5 + rnd() * 2)) as Mood);
+  while (d < today || ((includeToday || clipsToday > 0) && d === today)) {
+    const k = d === today ? clipsToday : rnd() < 0.72 || d.endsWith('-12-15') ? 1 + (rnd() < 0.14 ? 1 : 0) + (rnd() < 0.06 ? 1 : 0) : 0;
+    const mood = rnd() < 0.15 ? null : ((1 + Math.floor(rnd() * rnd() * 5 + rnd() * 2)) as Mood);
+    for (let j = 0; j < k; j++) {
       const id = `seed${String(i++).padStart(6, '0')}`;
       repo.addAsMain({
         id,
         day: d,
-        createdAt: Date.parse(`${d}T13:${String(10 + Math.floor(rnd() * 40))}:00Z`),
+        createdAt: Date.parse(`${d}T${String([0, 5, 13][j] + (k === 1 ? 13 : 0)).padStart(2, '0')}:${String(10 + Math.floor(rnd() * 40))}:00Z`),
         timeZone: 'Asia/Taipei',
         utcOffset: d.startsWith('2025-04') ? 540 : 480,
         durationMs: Math.floor(30000 + rnd() * 240000),
