@@ -410,8 +410,8 @@ export function MoodPicker({ value, onChange, size = 40 }: { value: Mood | null;
               accessibilityLabel={t(`mood.${m}`)}
               style={{ alignItems: 'center', width: size + 20 }}
             >
-              <View style={{ width: size + 8, height: size + 8, alignItems: 'center', justifyContent: 'center', opacity: value && !on ? 0.4 : 1 }}>
-                <MoodFace mood={m} size={on ? size + 8 : size} color={c.ink} fill={on ? c.ink : undefined} ink={c.bg} />
+              <View style={{ width: size + 10, height: size + 10, borderRadius: (size + 10) / 2, borderWidth: 2.5, borderColor: on ? c.ink : 'transparent', alignItems: 'center', justifyContent: 'center', opacity: value && !on ? 0.45 : 1, transform: [{ scale: on ? 1.06 : 1 }] }}>
+                <MoodFace mood={m} size={size} />
               </View>
               <Txt v="caption" color={on ? c.ink : c.sub} style={{ marginTop: 4 }}>
                 {t(`mood.${m}`)}
@@ -802,21 +802,21 @@ export function MonthCalendar({ year, month, days, today, onDay, selected }: { y
       {weeks.map((wk, i) => (
         <View key={i} style={{ flexDirection: 'row' }}>
           {wk.map((d, j) => {
-            if (!d) return <View key={j} style={{ flex: 1, height: 50 }} />;
+            if (!d) return <View key={j} style={{ flex: 1, height: 56 }} />;
             const s = days.get(d);
             const isToday = d === today;
             const isSel = d === selected;
             const future = d > today;
             const filled = isSel || (isToday && !selected);
             return (
-              <Tap key={j} disabled={future} onPress={() => onDay(d)} accessibilityRole="button" accessibilityLabel={fmt.dayLong(d)} style={{ flex: 1, height: 50, alignItems: 'center', gap: 5 }}>
+              <Tap key={j} disabled={future} onPress={() => onDay(d)} accessibilityRole="button" accessibilityLabel={fmt.dayLong(d)} style={{ flex: 1, height: 56, alignItems: 'center', gap: 4 }}>
                 <View style={{ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: filled ? c.ink : 'transparent', borderWidth: isToday && !filled ? 1.5 : 0, borderColor: c.ink }}>
                   <Txt v="label" color={filled ? c.bg : future ? c.faint : c.ink} style={{ fontVariant: ['tabular-nums'], fontWeight: filled || isToday ? '600' : '500' }}>
                     {parseDayKey(d).day}
                   </Txt>
                 </View>
-                <View style={{ height: 13, alignItems: 'center', justifyContent: 'center' }}>
-                  {s?.mood ? <MoodFace mood={s.mood} size={13} color={filled ? c.ink : c.sub} /> : <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: s ? c.sub : 'transparent' }} />}
+                <View style={{ height: 17, alignItems: 'center', justifyContent: 'center' }}>
+                  {s?.mood ? <MoodFace mood={s.mood} size={17} /> : <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: s ? c.sub : 'transparent' }} />}
                 </View>
               </Tap>
             );

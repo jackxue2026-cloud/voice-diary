@@ -113,7 +113,7 @@ export default function Memories() {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.xl, marginTop: space.lg }} contentContainerStyle={{ paddingHorizontal: space.xl, gap: space.sm }}>
           {MOODS.map((m) => (
             <Chip key={m} on={mood === m} onPress={() => setMood(mood === m ? null : m)}>
-              <MoodFace mood={m} size={15} color={mood === m ? c.bg : c.ink} />
+              <MoodFace mood={m} size={18} />
               <Txt v="caption" style={{ fontWeight: '500' }} color={mood === m ? c.bg : c.ink}>
                 {t(`mood.${m}`)}
               </Txt>

@@ -225,7 +225,7 @@ export default function Today() {
                   {full ? t('today.full') : t('today.left', { count: MAX_PER_DAY - todays.length })}
                 </Txt>
                 <Tap onPress={() => setMoodSheet(true)} haptic accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 5, paddingHorizontal: 10, borderRadius: radius.pill, backgroundColor: c.surface }}>
-                  {dayMood.mood ? <MoodFace mood={dayMood.mood} size={15} color={c.ink} /> : null}
+                  {dayMood.mood ? <MoodFace mood={dayMood.mood} size={18} /> : null}
                   <Txt v="caption" style={{ fontWeight: '500' }} numberOfLines={1}>
                     {dayMood.mood || dayMood.word ? [dayMood.mood ? t(`mood.${dayMood.mood}`) : null, dayMood.word].filter(Boolean).join(' · ') : t('today.addMood')}
                   </Txt>
@@ -547,7 +547,7 @@ function SaveSheet({ rec, onClose }: { rec: Recording | null; onClose(msg?: stri
         </>
       ) : (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: space.lg }}>
-          {mood ? <MoodFace mood={mood} size={15} color={c.sub} /> : null}
+          {mood ? <MoodFace mood={mood} size={18} /> : null}
           <Txt v="caption" color={c.sub}>
             {t('save.moodKept', { mood: [mood ? t(`mood.${mood}`) : null, word || null].filter(Boolean).join(' · ') })}
           </Txt>

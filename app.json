@@ -60,7 +60,7 @@
     "android": {
       "package": "app.echoday.diary",
       "adaptiveIcon": {
-        "backgroundColor": "#07070A",
+        "backgroundColor": "#FFB98F",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"

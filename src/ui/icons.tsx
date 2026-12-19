@@ -1,5 +1,5 @@
 import type React from 'react';
-import Svg, { Circle, Path, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, Defs, Ellipse, Path, RadialGradient, Rect, Stop, Text as SvgText } from 'react-native-svg';
 
 type P = { size?: number; color: string; strokeWidth?: number };
 const line = (color: string, w: number) => ({ fill: 'none', stroke: color, strokeWidth: w, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const });
@@ -99,62 +99,86 @@ export function CloseIcon({ size = 18, color }: P) {
   );
 }
 
+const MOOD_COLORS: Record<number, [string, string]> = {
+  1: ['#8FA8FF', '#5468E0'],
+  2: ['#CDBFF5', '#9C88D6'],
+  3: ['#8FE6D8', '#2FB3A6'],
+  4: ['#B4EC8E', '#5CC463'],
+  5: ['#FFE17A', '#FFA41C'],
+};
+
 /**
- * Mood as a simple cartoon face (1 低落 … 5 很好). Monochrome: `color` draws the face;
- * with `fill` the face is a solid disc and the features are drawn in `ink`.
+ * Mood as a glossy, colored cartoon face (1 低落 … 5 很好): gradient ball, highlight,
+ * blush on the happy ones, small details (tear, zZ). Same look in light and dark.
  */
-export function MoodFace({ mood, size = 24, color, fill, ink }: { mood: number; size?: number; color: string; fill?: string; ink?: string }) {
-  const f = fill ? ink ?? '#FFFFFF' : color;
-  const w = size <= 16 ? 2.1 : 1.6;
-  const L = line(f, w);
-  const dots = (y: number) => (
+export function MoodFace({ mood, size = 24 }: { mood: number; size?: number; color?: string; fill?: string; ink?: string }) {
+  const INK = '#2B2420';
+  const [a, b] = MOOD_COLORS[mood] ?? MOOD_COLORS[3];
+  const small = size < 20;
+  const w = small ? 3.2 : 2.6;
+  const L = { fill: 'none', stroke: INK, strokeWidth: w, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
+  const eyes = (y: number) => (
     <>
-      <Circle cx={8.8} cy={y} r={1.25} fill={f} />
-      <Circle cx={15.2} cy={y} r={1.25} fill={f} />
+      <Ellipse cx={17.5} cy={y} rx={2.2} ry={2.6} fill={INK} />
+      <Ellipse cx={30.5} cy={y} rx={2.2} ry={2.6} fill={INK} />
+    </>
+  );
+  const blush = small ? null : (
+    <>
+      <Ellipse cx={13} cy={28} rx={3.6} ry={2.2} fill="#FF6B8A" fillOpacity={0.45} />
+      <Ellipse cx={35} cy={28} rx={3.6} ry={2.2} fill="#FF6B8A" fillOpacity={0.45} />
     </>
   );
   const parts: Record<number, React.ReactElement> = {
-    // 低落: dot eyes, sad brows, frown
     1: (
       <>
-        {dots(10.8)}
-        <Path d="M6.8 8.2l3-1.2M17.2 8.2l-3-1.2" {...L} />
-        <Path d="M8.6 17.2q3.4-3.4 6.8 0" {...L} />
+        {eyes(22)}
+        <Path d="M18 33q6-5 12 0" {...L} />
+        {!small && <Path d="M33 25q2.6 4 0 5.6q-2.6-1.6 0-5.6z" fill="#7FB8FF" />}
       </>
     ),
-    // 有点累: half-closed eyes, small flat mouth
     2: (
       <>
-        <Path d="M7 10.2h3.6M13.4 10.2h3.6" {...L} />
-        <Path d="M7.6 10.2a1.2 1.2 0 0 0 2.4 0zM14 10.2a1.2 1.2 0 0 0 2.4 0z" fill={f} />
-        <Path d="M10 16h4" {...L} />
+        <Path d="M14.5 22.5h6M27.5 22.5h6" {...L} />
+        <Path d="M15.5 22.5a2.5 2.5 0 0 0 4 0M28.5 22.5a2.5 2.5 0 0 0 4 0" fill={INK} />
+        <Path d="M21 32h6" {...L} />
+        {!small && <Path d="M34 9h4l-4 4h4" {...L} strokeWidth={1.8} />}
       </>
     ),
-    // 平静: closed relaxed eyes, gentle smile
     3: (
       <>
-        <Path d="M7.4 10.4q1.6 1.4 3.2 0M13.4 10.4q1.6 1.4 3.2 0" {...L} />
-        <Path d="M9.4 14.8q2.6 1.8 5.2 0" {...L} />
+        <Path d="M14.5 22q3 2.6 6 0M27.5 22q3 2.6 6 0" {...L} />
+        <Path d="M19.5 30.5q4.5 3 9 0" {...L} />
+        {blush}
       </>
     ),
-    // 不错: dot eyes, smile
     4: (
       <>
-        {dots(10)}
-        <Path d="M7.9 14q4.1 4.4 8.2 0" {...L} />
+        {eyes(21.5)}
+        <Path d="M17 29q7 7 14 0" {...L} />
+        {blush}
       </>
     ),
-    // 很好: happy ^ eyes, open grin
     5: (
       <>
-        <Path d="M7.3 10.8q1.6-2.4 3.2 0M13.5 10.8q1.6-2.4 3.2 0" {...L} />
-        <Path d="M7.4 13.4h9.2q0 4.8-4.6 4.8t-4.6-4.8z" fill={f} stroke={f} strokeWidth={w} strokeLinejoin="round" />
+        <Path d="M14 23q3.4-4.4 6.8 0M27.2 23q3.4-4.4 6.8 0" {...L} />
+        <Path d="M15.5 28h17q0 9-8.5 9t-8.5-9z" fill={INK} />
+        {!small && <Path d="M19.5 34.2q4.5-3 9 0q-4.5 3-9 0z" fill="#FF6B6B" />}
+        {blush}
       </>
     ),
   };
+  const id = `mood${mood}`;
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Circle cx={12} cy={12} r={10.2} fill={fill ?? 'none'} stroke={fill ?? color} strokeWidth={w} />
+    <Svg width={size} height={size} viewBox="0 0 48 48">
+      <Defs>
+        <RadialGradient id={id} cx="35%" cy="30%" r="80%">
+          <Stop offset="0" stopColor={a} />
+          <Stop offset="1" stopColor={b} />
+        </RadialGradient>
+      </Defs>
+      <Circle cx={24} cy={24} r={22} fill={`url(#${id})`} />
+      {!small && <Ellipse cx={16} cy={12} rx={6} ry={3.4} fill="#FFFFFF" fillOpacity={0.55} transform="rotate(-25 16 12)" />}
       {parts[mood]}
     </Svg>
   );

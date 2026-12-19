@@ -134,7 +134,7 @@ function Chips({ recs, mood }: { recs: Recording[]; mood: Recording | null }) {
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: space.lg }}>
       {mood?.mood && (
         <View style={chip}>
-          <MoodFace mood={mood.mood} size={15} color={c.ink} />
+          <MoodFace mood={mood.mood} size={18} />
           <Txt v="caption" style={{ fontWeight: '500' }}>{mood.moodWord ? `${t(`mood.${mood.mood}`)} · ${mood.moodWord}` : t(`mood.${mood.mood}`)}</Txt>
         </View>
       )}
